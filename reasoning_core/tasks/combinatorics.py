@@ -792,7 +792,7 @@ class CombinatoricsFormula(Task):
     """Synthesize the unique expression in a small constrained grammar."""
 
     summary = "Synthesize canonical counting expressions for selections, arrangements, distributions, unions, committees, strings, and constrained lattice paths."
-    task_version = 2  # spaces in a formula are ignored
+    task_version = 3  # 2: spaces in a formula are ignored; 3: multiple choice asks for the letter only
 
     config_cls = CombinatoricsConfig
 
@@ -909,7 +909,7 @@ class CombinatoricsFormula(Task):
             return (
                 "Which expression counts the outcomes? C(n,k) is unordered; P(n,k) is ordered.\n\n"
                 f"{render_payload(metadata.payload)}\n\nOptions:\n{options}\n"
-                "Answer A-D."
+                "Answer with the letter only (A-D)."
             )
         rules = "\n".join(metadata.slot_rules)
         return (

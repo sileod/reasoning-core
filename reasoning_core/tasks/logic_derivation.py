@@ -352,8 +352,9 @@ class LogicDerivation(Task):
     def render_prompt(self, meta):
         return (
             f"{render_payload(meta.payload)}\n\n"
-            "Give a shortest derivation, with lines as Rule: Input... => Deduction.\n"
-            "Use premise IDs and @0, @1, ... for derived lines."
+            "Give a shortest derivation of the target, one step per line, as\n"
+            "rule ID: input IDs => conclusion\n"
+            "Input IDs are premise IDs, or @0, @1, ... for the conclusions of the first, second, ... step."
         )
 
     def score_answer(self, answer, entry):

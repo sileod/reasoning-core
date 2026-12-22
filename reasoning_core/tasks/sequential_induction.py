@@ -608,7 +608,7 @@ class SequenceConfig(Config):
 
 class SequentialInduction(Task):
     summary = "Infer the canonical recurrence in a bounded polynomial DSL."
-    task_version = 1
+    task_version = 2  # the prompt says that n starts at 0
     config_cls = SequenceConfig
 
     def __init__(self, config=None):
@@ -723,7 +723,7 @@ class SequentialInduction(Task):
         lines = [
             f"Infer U[n]. Max recurrence degree: {degree}. Ops: +, -, *.",
             f"Use {refs}. Give the simplified polynomial RHS.",
-            f"Sequence: {metadata['first elements']}",
+            f"Sequence from n = 0: {metadata['first elements']}",
         ]
         if degree:
             lines.append(f"Initial terms: {metadata['initial terms']}")

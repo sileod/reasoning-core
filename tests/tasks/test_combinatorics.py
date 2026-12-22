@@ -132,7 +132,7 @@ def test_multiple_choice_format():
     assert task.score_answer(example.answer, example) == 1
     assert task.score_answer("not a choice", example) == 0
     assert "Options:" in example.prompt
-    assert "Answer A-D." in example.prompt
+    assert "(A-D)" in example.prompt
 
 
 def test_formula_spacing_is_ignored():

@@ -596,7 +596,7 @@ class ParsingDerivationConfig(GrammarConfig):
 
 class ParsingDerivation(Task):
     summary = "Determine the derivation production rule sequence parsing a given string."
-    task_version = 4  # 3: strings are no longer perturbed (the rate was reset to 0.5 by set_level); 4: replies must be rule labels only
+    task_version = 5  # 3: strings are no longer perturbed (the rate was reset to 0.5 by set_level); 4: replies must be rule labels only; 5: the prompt shows the answer format
     def __init__(self, config=None):
         super().__init__(config=config or ParsingDerivationConfig())
 
@@ -622,7 +622,7 @@ class ParsingDerivation(Task):
             f"(GRAMMAR)\n{meta.labeled_g}\n\n"
             f"(STRING)\n{' '.join(meta.tokens)}\n\n"
             "(QUESTION)\n"
-            "The answer is the rule labels used in the leftmost derivation of STRING, in order, separated by spaces."
+            "The answer is the rule labels used in the leftmost derivation of STRING, in order, separated by spaces, like R2 R0 R1."
         )
 
     def score_answer(self, answer, entry):
