@@ -124,10 +124,10 @@ def test_logic_derivation_registers_generates_and_scores():
         assert all(int(ref[1:]) < i for ref in refs)
 
 
-def test_logic_derivation_scoring_focuses_on_rule_and_inputs():
+def test_logic_derivation_scoring_tolerates_rewording():
     task = get_task("logic_derivation")
     entry = type("Entry", (), {
-        "answer": "2: 0 1 => active(alice)\n3: @0 => trusted(alice)"
+        "answer": "2: 0 1 => alice is active\n3: @0 => alice is trusted"
     })()
 
     assert task.score_answer(
@@ -145,3 +145,16 @@ def test_logic_derivation_scoring_focuses_on_rule_and_inputs():
         entry,
     ) == 0
     assert task.score_answer("2: 0 1 =>\n3: @0 => trusted", entry) == 0
+
+
+def test_logic_derivation_scores_conclusions_not_step_order():
+    from reasoning_core.template import Entry
+
+    task = get_task("logic_derivation")
+    gold = "5: 0 => a is b\n6: 1 => c is not d\n7: @0 @1 => a helps c"
+    entry = Entry({}, gold)
+    assert task.score_answer(gold, entry) == 1
+    assert task.score_answer("6: 1 => C is not d.\n5: 0 => a is b\n7: @1 @0 => a helps c", entry) == 1
+    assert task.score_answer("5: 0 => banana\n6: 1 => banana\n7: @0 @1 => banana", entry) == 0
+    assert task.score_answer(gold.replace("not ", ""), entry) == 0
+    assert task.score_answer("7: @1 @2 => a helps c\n5: 0 => a is b\n6: 1 => c is not d", entry) == 0

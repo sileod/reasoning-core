@@ -206,9 +206,9 @@ def normalize_trace(text):
     )
 
 
-def trace_prefixes(text):
-    """Parse rule/input references while leaving conclusion wording unconstrained."""
-    prefixes = []
+def parse_trace(text):
+    """[(rule, inputs, conclusion)] in the order written, or None when a line does not parse."""
+    steps = []
     for line in (line for line in str(text).splitlines() if line.strip()):
         match = re.match(
             r"^\s*(?:rule\s*:?\s*)?\[?(\d+)\]?\s*:\s*"
@@ -218,12 +218,41 @@ def trace_prefixes(text):
         )
         if not match:
             return None
-        prefixes.append((int(match.group(1)), tuple(re.findall(r"@?\d+", match.group(2)))))
-    return tuple(prefixes) or None
+        steps.append((int(match.group(1)), re.findall(r"@?\d+", match.group(2)), match.group(3)))
+    return steps
+
+
+def same_conclusion(answer, gold):
+    """Same names, predicate and negation, in the same order; a few extra words are allowed ("becomes active")."""
+    words = lambda text: re.findall(r"[\w-]+", text.casefold())
+    got, want = words(answer), [w for w in words(gold) if w not in {"is", "a", "an"}]
+    if len(got) > len(words(gold)) + 3 or got.count("not") != want.count("not"):
+        return False
+    rest = iter(got)
+    return all(word in rest for word in want)
+
+
+def same_trace(answer, gold):
+    """Whether two proofs have the same steps. Independent steps, and a rule's inputs, may come in any order."""
+    answer, gold = parse_trace(answer), parse_trace(gold)
+    if not answer or not gold or len(answer) != len(gold):
+        return False
+    position = {}  # answer step -> the gold step it matches
+    for i, (rule, inputs, conclusion) in enumerate(answer):
+        inputs = sorted(f"@{position.get(int(x[1:]))}" if x[0] == "@" else x for x in inputs)
+        for j, (gold_rule, gold_inputs, gold_conclusion) in enumerate(gold):
+            if (j not in position.values() and rule == gold_rule and inputs == sorted(gold_inputs)
+                    and same_conclusion(conclusion, gold_conclusion)):
+                position[i] = j
+                break
+        else:
+            return False
+    return True
 
 
 class LogicDerivation(Task):
     summary = "Produce a canonical forward proof trace for a logical target."
+    task_version = 2  # conclusions are scored; independent steps may come in any order
 
     def __init__(self, config=None):
         super().__init__(config=config or MultistepNLIConfig())
@@ -281,7 +310,7 @@ class LogicDerivation(Task):
         )
 
     def score_answer(self, answer, entry):
-        return float(trace_prefixes(answer) == trace_prefixes(entry.answer))
+        return float(same_trace(answer, entry.answer))
 
     def balancing_key(self, problem):
         meta = problem.metadata

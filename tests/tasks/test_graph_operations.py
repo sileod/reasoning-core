@@ -73,3 +73,18 @@ def test_pathfinding_detects_only_optimal_ties():
     assert not task._has_optimal_tie(graph, 0, 3)
     graph.remove_edge(0, 3)
     assert task._has_optimal_tie(graph, 0, 3)
+
+
+def test_pathfinding_tie_break_costs_a_little():
+    from reasoning_core import get_task
+    from reasoning_core.template import Entry
+
+    meta = {
+        "nodes": [0, 1, 2, 3], "edges": [(0, 1, 1), (0, 2, 1), (1, 3, 1), (2, 3, 1)],
+        "graph_description": "Directed Edges: 0->1", "start_node": 0, "end_node": 3,
+        "optimal_cost": 2, "mention_ties": True,
+    }
+    task = get_task("graph_pathfinding")
+    assert task.score_answer("0 1 3", Entry(meta, "0 1 3")) == 1
+    assert task.score_answer("0 2 3", Entry(meta, "0 1 3")) == 0.9
+    assert task.score_answer("0 2 3", Entry({**meta, "mention_ties": False}, "0 1 3")) == 1

@@ -1218,9 +1218,9 @@ def rule_text(rule, rid=None, pack="surface"):
         tagged = " tagged" if symbolic else ""
         rel = _rel_phrase(atoms[0].pred, "a person", f"a {a}{tagged} person", pack)
         templates += [
-            f"Anyone {r} to a {a}{tagged} person is {h}{tagged}." if symbolic else f"If {rel}, then that person is {h}.",
-            f"If a person is {r} to someone {a}{tagged}, then that person is {h}{tagged}." if symbolic else f"When {rel}, that person is {h}.",
-            f"A person is {h}{tagged} when they are {r} to a {a}{tagged} person." if symbolic else f"A person is {h} when {rel}.",
+            f"Anyone {r} to a {a}{tagged} person is {h}{tagged}." if symbolic else f"If {rel}, then the former is {h}.",
+            f"If a person is {r} to someone {a}{tagged}, then the former is {h}{tagged}." if symbolic else f"When {rel}, the former is {h}.",
+            f"A person is {h}{tagged} when they are {r} to a {a}{tagged} person." if symbolic else f"Whenever {rel}, the former is {h}.",
         ]
     elif len(atoms) == 2 and len(atoms[0].args) == 2 and atoms[1].args == ("?x",) and rule.head.args == ("?y",):
         r = rel_word(atoms[0].pred) if symbolic else pred_words(atoms[0].pred)
@@ -1532,10 +1532,20 @@ def _hard_neutral(theory, res, cfg, label_signs):
             )
             reduced_res = chase(reduced, max_depth=None)
             mentioned = {arg for atom in reduced.facts for arg in atom.args}
+            # What a reader knows about the words: a dropped "left of / right of" rule, or an unstated
+            # exclusion (inside is asymmetric), must not settle a hypothesis whose answer is Maybe.
+            known = Theory(
+                reduced.facts,
+                reduced.rules + [r for r in theory.rules if r.name in {"spatial", "kin"} and r not in reduced.rules],
+                reduced.denials, reduced.pred_sigs, reduced.entities, reduced.domain_pack,
+            )
             if (
                 not reduced_res.inconsistent
                 and _label_for_atom(reduced_res, hyp) == "neutral"
                 and all(arg in mentioned for arg in hyp.args)
+                and _label_for_atom(chase(known), hyp) == "neutral"
+                and not close_with(known, [hyp]).inconsistent
+                and not close_with(known, [opposite(hyp)]).inconsistent
                 and len(reduced.facts) + len(reduced.rules) == proof_size + cfg.n_distractors
             ):
                 completed = close_with(reduced, [missing])
@@ -2029,6 +2039,7 @@ def make_direct_abduction_case(cfg):
 
 class MultistepNLI(Task):
     summary = "Multi-hop natural language inference over chained logic facts and rules."
+    task_version = 2  # unambiguous rule wording
     def __init__(self, config=None):
         super().__init__(config=config or MultistepNLIConfig())
         self.balancing_key_ratio = 1 / 3
@@ -2114,7 +2125,7 @@ def _canonical_premise_order(meta):
 
 class MultistepEvidenceRetrieval(Task):
     summary = "Retrieve the specific premise indexes required to prove a logical hypothesis."
-    task_version = 2
+    task_version = 3
     def __init__(self, config=None):
         super().__init__(config=config or MultistepNLIConfig())
         self._case_state = {}
@@ -2153,6 +2164,7 @@ class MultistepEvidenceRetrieval(Task):
 
 class MultistepAbduction(Task):
     summary = "Find the missing facts from candidates to satisfy a target hypothesis."
+    task_version = 2  # unambiguous rule wording
     def __init__(self, config=None):
         super().__init__(config=config or MultistepAbductionConfig())
         self._case_state = {}
@@ -2193,6 +2205,7 @@ class MultistepAbduction(Task):
 
 class LogicQA(Task):
     summary = "Answer multi-step logical reasoning queries over rule-based theories."
+    task_version = 2  # unambiguous rule wording
     def __init__(self, config=None):
         super().__init__(config=config or LogicQAConfig())
         self.balancing_key_ratio = 1 / 3

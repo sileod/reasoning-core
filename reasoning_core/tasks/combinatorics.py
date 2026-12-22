@@ -792,6 +792,7 @@ class CombinatoricsFormula(Task):
     """Synthesize the unique expression in a small constrained grammar."""
 
     summary = "Synthesize canonical counting expressions for selections, arrangements, distributions, unions, committees, strings, and constrained lattice paths."
+    task_version = 2  # spaces in a formula are ignored
 
     config_cls = CombinatoricsConfig
 
@@ -918,6 +919,10 @@ class CombinatoricsFormula(Task):
             f"where:\n{rules}\n"
             "Answer with the complete expression."
         )
+
+    def score_answer(self, answer, entry):
+        squash = lambda x: "".join(str(x).split())
+        return float(squash(answer) == squash(entry["answer"]))
 
     def balancing_key(self, problem):
         return "|".join((

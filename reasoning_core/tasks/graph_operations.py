@@ -151,6 +151,7 @@ class BaseGraphTask:
 
 class GraphPathfinding(BaseGraphTask, Task):
     summary = "Find the shortest path or cost in weighted and unweighted directed graphs."
+    task_version = 2  # 0.9 for an optimal path that breaks the stated tie rule
     def _add_weights(self, G, weighted):
         for u, v in G.edges:
             G.edges[u, v]["weight"] = (
@@ -322,6 +323,8 @@ class GraphPathfinding(BaseGraphTask, Task):
             cost = sum(G.edges[u, v]["weight"] for u, v in zip(pred, pred[1:])) if opt is not None else len(pred)
             if cost < target:
                 return 0.0
+            if cost == target and meta.get("mention_ties", True) and pred != list(map(th, map(int, entry["answer"].split()))):
+                return 0.9  # an optimal path, but not the lexicographically first one the prompt asks for
             return target / cost
 
 

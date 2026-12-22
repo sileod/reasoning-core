@@ -133,3 +133,12 @@ def test_multiple_choice_format():
     assert task.score_answer("not a choice", example) == 0
     assert "Options:" in example.prompt
     assert "Answer A-D." in example.prompt
+
+
+def test_formula_spacing_is_ignored():
+    from reasoning_core import get_task, score_answer
+    from reasoning_core.template import Entry
+
+    entry = Entry({"_task": "combinatorics_formula"}, "5*14*C(13,3)")
+    assert score_answer("5 * 14 * C(13, 3)", entry) == 1
+    assert score_answer("5*14*C(13,4)", entry) == 0
