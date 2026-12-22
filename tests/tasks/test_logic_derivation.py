@@ -1,6 +1,7 @@
 from reasoning_core import get_task, list_tasks, score_answer
+from reasoning_core.template import Entry
 from reasoning_core.tasks.logic_depth import Atom, PredSig, Rule, Theory, chase, render
-from reasoning_core.tasks.logic_derivation import atom_code, canonical_trace
+from reasoning_core.tasks.logic_derivation import atom_code, canonical_trace, shortest_traces
 
 
 def unary_theory(facts, rules):
@@ -93,6 +94,22 @@ def test_canonical_trace_rejects_equal_optimal_derivations():
     }
 
 
+def test_shortest_traces_include_deeper_proofs_of_the_same_length():
+    # A chain of four links composes in balanced or sequential order, always in three steps.
+    names = ("alice", "bruno", "clara", "david", "elena")
+    links = [Atom("r", pair) for pair in zip(names, names[1:])]
+    chain = Rule((Atom("r", ("?x", "?y")), Atom("r", ("?y", "?z"))), Atom("r", ("?x", "?z")))
+    theory = Theory(links, [chain], [], {"r": PredSig("r", ("person", "person"))}, {"person": names})
+    res, (_, source, _) = chase(theory), render(theory)
+    target = Atom("r", ("alice", "elena"))
+    gold = canonical_trace(theory, res, source, target)
+
+    valid = shortest_traces(theory, res, source, target, gold.size)
+    assert gold.unique and gold.depth == 2 and gold.size == 3
+    assert gold.answer in valid and len(valid) == 5
+    assert shortest_traces(theory, res, source, target, gold.size + 1) is None
+
+
 def test_negative_atoms_use_compact_bang_notation():
     assert atom_code(Atom("flagged", ("alice",), False)) == "!flagged(alice)"
 
@@ -107,11 +124,12 @@ def test_logic_derivation_registers_generates_and_scores():
     assert ex.metadata.target
     assert ex.metadata.proof_depth >= 2
     assert ex.metadata.proof_steps >= ex.metadata.proof_depth
-    assert ex.metadata.optimal_trace_count == 1
+    assert ex.answer in ex.metadata.valid_traces
+    assert all(score_answer(trace, ex) == 1 for trace in ex.metadata.valid_traces)
     assert score_answer(ex.answer, ex) == 1
     assert ex.prompt.startswith("Premise:\n0: ")
     assert ex.prompt.endswith(
-        "Give derivation lines as Rule: Input... => Deduction.\n"
+        "Give a shortest derivation, with lines as Rule: Input... => Deduction.\n"
         "Use premise IDs and @0, @1, ... for derived lines."
     )
 
@@ -126,9 +144,7 @@ def test_logic_derivation_registers_generates_and_scores():
 
 def test_logic_derivation_scoring_tolerates_rewording():
     task = get_task("logic_derivation")
-    entry = type("Entry", (), {
-        "answer": "2: 0 1 => alice is active\n3: @0 => alice is trusted"
-    })()
+    entry = Entry({}, "2: 0 1 => alice is active\n3: @0 => alice is trusted")
 
     assert task.score_answer(
         "Rule [2]: premises 0, 1 -> Alice becomes active.\n"
@@ -148,8 +164,6 @@ def test_logic_derivation_scoring_tolerates_rewording():
 
 
 def test_logic_derivation_scores_conclusions_not_step_order():
-    from reasoning_core.template import Entry
-
     task = get_task("logic_derivation")
     gold = "5: 0 => a is b\n6: 1 => c is not d\n7: @0 @1 => a helps c"
     entry = Entry({}, gold)

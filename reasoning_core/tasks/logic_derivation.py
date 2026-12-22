@@ -198,6 +198,50 @@ def canonical_trace(theory, res, source, target, max_depth=None, max_candidates=
     return TraceResult(target_depth, size, traces, truncated)
 
 
+def shortest_traces(theory, res, source, target, size, budget=200_000):
+    """Every proof of ``target`` with ``size`` steps, rendered; None when a shorter one exists or the
+    search exceeds ``budget``.
+
+    ``canonical_trace`` only compares proofs of minimum depth, but chaining the same facts in another
+    order often gives a deeper proof with as many steps.
+    """
+    facts = set(theory.facts)
+    ways = defaultdict(list)
+    for rule in theory.rules:
+        for head, parents in _rule_instances(rule, res.closure):
+            if head not in facts:
+                ways[head].append(GroundStep(head, source[rule], tuple(parents)))
+    found, stack = [], [((target,), {})]
+    while stack:
+        budget -= 1
+        if budget < 0:
+            return None
+        todo, steps = stack.pop()
+        if not todo:
+            found.append(steps)
+        elif len(steps) + len(todo) <= size:
+            head, rest = todo[0], todo[1:]
+            for step in ways[head]:
+                new = [p for p in dict.fromkeys(step.parents) if p not in facts and p not in steps
+                       and p != head and p not in rest]
+                stack.append((rest + tuple(new), {**steps, head: step}))
+
+    def grounded(steps):
+        known, left = set(facts), dict(steps)
+        while ready := [head for head, step in left.items() if known.issuperset(step.parents)]:
+            known.update(ready)
+            for head in ready:
+                del left[head]
+        return not left
+
+    proofs = [steps for steps in found if grounded(steps)]
+    if any(len(steps) < size for steps in proofs):
+        return None
+    return sorted({
+        render_trace(ProofDag(frozenset(steps.values())), target, theory, source) for steps in proofs
+    })
+
+
 def normalize_trace(text):
     return "\n".join(
         "".join(line.split())
@@ -252,7 +296,7 @@ def same_trace(answer, gold):
 
 class LogicDerivation(Task):
     summary = "Produce a canonical forward proof trace for a logical target."
-    task_version = 2  # conclusions are scored; independent steps may come in any order
+    task_version = 3  # any shortest proof is accepted
 
     def __init__(self, config=None):
         super().__init__(config=config or MultistepNLIConfig())
@@ -279,6 +323,9 @@ class LogicDerivation(Task):
             )
             if trace is None or not trace.unique:
                 continue
+            valid = shortest_traces(case.theory, case.res, case.source, case.target, trace.size)
+            if valid is None:
+                continue
 
             self._case_state = trial_state
             rules = derivation_rules(case.target, case.res.derivations)
@@ -286,7 +333,7 @@ class LogicDerivation(Task):
             meta.target = atom_text(case.target, case.theory.domain_pack) + "."
             meta.proof_depth = trace.depth
             meta.proof_steps = trace.size
-            meta.optimal_trace_count = len(trace.traces)
+            meta.valid_traces = valid
             meta.uses_binary = any(
                 len(atom.args) == 2 for atom in case.support_atoms | {case.target}
             )
@@ -305,12 +352,13 @@ class LogicDerivation(Task):
     def render_prompt(self, meta):
         return (
             f"{render_payload(meta.payload)}\n\n"
-            "Give derivation lines as Rule: Input... => Deduction.\n"
+            "Give a shortest derivation, with lines as Rule: Input... => Deduction.\n"
             "Use premise IDs and @0, @1, ... for derived lines."
         )
 
     def score_answer(self, answer, entry):
-        return float(same_trace(answer, entry.answer))
+        valid = entry.metadata.get("valid_traces") or [entry.answer]  # absent from version 2 rows
+        return float(any(same_trace(answer, gold) for gold in valid))
 
     def balancing_key(self, problem):
         meta = problem.metadata
