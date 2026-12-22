@@ -447,6 +447,12 @@ def _signed_converse(p, q):
     return out
 
 
+def _asymmetric(p, name):
+    """Stated so that long chains also support negative conclusions; without it, only positive ones are
+    deep and the polarity of the hypothesis gives the label away."""
+    return Rule((Atom(p, ("?x", "?y")),), Atom(p, ("?y", "?x"), False), name, "asymmetry")
+
+
 def _rule_key(rule):
     return frozenset(rule.body), rule.head
 
@@ -477,6 +483,7 @@ def _domain_pack(name, cfg):
             Rule((Atom("left_of", ("?x", "?y")), Atom("left_of", ("?y", "?z"))), Atom("left_of", ("?x", "?z")), "spatial", "composition"),
             Rule((Atom("above", ("?x", "?y")), Atom("above", ("?y", "?z"))), Atom("above", ("?x", "?z")), "spatial", "composition"),
         ]
+        bg += [_asymmetric(p, "spatial") for p in ("left_of", "above", "inside")]
         for sign in (True, False):
             bg.append(Rule((Atom("disjoint", ("?x", "?y"), sign),), Atom("disjoint", ("?y", "?x"), sign), "spatial", "converse"))
         irreflexive = ("left_of", "right_of", "above", "below", "inside", "contains", "disjoint")
@@ -500,6 +507,7 @@ def _domain_pack(name, cfg):
             Rule((Atom("sibling", ("?x", "?y")),), Atom("sibling", ("?y", "?x")), "kin", "converse"),
             Rule((Atom("spouse", ("?x", "?y")),), Atom("spouse", ("?y", "?x")), "kin", "converse"),
             Rule((Atom("parent", ("?x", "?y")), Atom("sibling", ("?x", "?z"))), Atom("aunt_or_uncle", ("?z", "?y")), "kin", "bridge"),
+            _asymmetric("ancestor", "kin"),
         ]
         denials = [
             Denial((Atom("male", ("?x",)), Atom("female", ("?x",)))),
@@ -2055,7 +2063,7 @@ def make_direct_abduction_case(cfg):
 
 class MultistepNLI(Task):
     summary = "Multi-hop natural language inference over chained logic facts and rules."
-    task_version = 2  # unambiguous rule wording
+    task_version = 3
     def __init__(self, config=None):
         super().__init__(config=config or MultistepNLIConfig())
         self.balancing_key_ratio = 1 / 3
@@ -2221,7 +2229,7 @@ class MultistepAbduction(Task):
 
 class LogicQA(Task):
     summary = "Answer multi-step logical reasoning queries over rule-based theories."
-    task_version = 2  # unambiguous rule wording
+    task_version = 3
     def __init__(self, config=None):
         super().__init__(config=config or LogicQAConfig())
         self.balancing_key_ratio = 1 / 3

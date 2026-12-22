@@ -1,3 +1,4 @@
+import random
 from collections import Counter
 from types import SimpleNamespace
 
@@ -218,6 +219,16 @@ def test_multistep_evidence_retrieval_generates():
     assert ex.metadata.support_indices == ex.metadata.necessary_indices
     assert task.score_answer(ex.answer, ex) == 1
     assert task.score_answer("[]", ex) == float(ex.answer == "[]")
+
+
+def test_hypothesis_polarity_does_not_give_the_label_away():
+    random.seed(0)
+    task = get_task("multistep_nli")
+    seen = Counter()
+    for _ in range(80):
+        ex = task.generate_example(level=5, max_tokens=0)
+        seen[ex.metadata.hypothesis_sign, ex.answer] += 1
+    assert min(seen[sign, label] for sign in (True, False) for label in ("Yes", "No")) >= 4, seen
 
 
 def test_a_premise_with_a_stated_contrapositive_is_not_necessary():
