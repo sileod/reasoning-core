@@ -461,9 +461,11 @@ class LambdaReduction(Task):
             max_steps=max(500, int(entry.metadata.get("beta_steps", 0)) * 4),
             max_size=max(2000, len(str(answer)) * 20),
         )
-        if trace is not None and _debruijn(trace[-1]) == _debruijn(ref):
-            return 0.8
-        return 0.0
+        if trace is None or _debruijn(trace[-1]) != _debruijn(ref):
+            return 0.0
+        # Unfinished but correct so far: credit the share of the reduction done, so copying the term earns 0.
+        total = int(entry.metadata.get("beta_steps", 0))
+        return 0.8 * max(0.0, 1 - (len(trace) - 1) / total) if total else 0.0
 
 
 def lambda_reduction_shortcut_report(train, test, predictions=None):
@@ -1772,3 +1774,4 @@ class UnificationEntailment(Task):
             return 0.0
         ans = str(answer).strip().lower().rstrip('.')
         return float(ans == entry.answer.lower())
+    task_version = 2  # partial credit grows with the reduction steps done

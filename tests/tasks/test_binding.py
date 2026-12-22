@@ -73,8 +73,27 @@ def test_unification_entailment_uses_capitalized_boolean_answers():
 
 def test_lambda_scoring_partially_rewards_beta_equivalent_non_normal_form():
     task = LambdaReduction()
-    entry = Entry(metadata=edict(beta_steps=1), answer="a")
+    entry = Entry(metadata=edict(beta_steps=2, term=r"((\x.x) ((\x.x) a))"), answer="a")
 
     assert task.score_answer("a", entry) == 1.0
-    assert task.score_answer(r"((\x.x) a)", entry) == 0.8
+    assert task.score_answer(r"((\x.x) a)", entry) == 0.4
+    assert task.score_answer(entry.metadata["term"], entry) == 0.0
     assert task.score_answer("b", entry) == 0.0
+
+
+def test_partial_credit_follows_the_reduction():
+    import random
+
+    from reasoning_core import get_task
+    from reasoning_core.tasks.binding import _parse_lam, _pretty, _safe_normalize_trace
+
+    random.seed(0)
+    task = get_task("lambda_reduction")
+    for _ in range(20):
+        entry = task.generate_example(level=2)
+        term = entry.metadata["term"]
+        trace = _safe_normalize_trace(_parse_lam(term), max_steps=500, max_size=20000)
+        scores = [task.score_answer(_pretty(t), entry) for t in trace]
+        assert task.score_answer(term, entry) == 0
+        assert scores[0] == 0 and scores[-1] == 1
+        assert scores == sorted(scores) and all(s < 0.8 for s in scores[:-1])
