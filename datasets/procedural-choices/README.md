@@ -101,6 +101,12 @@ Build: `python scripts/build_procedural_choices.py --out <dir> --source {reasoni
 (seed 0; 2 train shards of the source are sampled per config; tasks are balanced; `reasoning_gym` is built with
 `--n 59616 --test-n 5994`, a per-task quota that offsets the tasks dropped above).
 
+## License
+
+Our work is CC BY 4.0; please cite the paper below. The `reasoning_gym` config redistributes prompts and answers
+from [Reasoning Gym](https://github.com/open-thought/reasoning-gym) (Apache-2.0), which remain under their
+upstream terms.
+
 ## Citation
 
 ```bibtex
