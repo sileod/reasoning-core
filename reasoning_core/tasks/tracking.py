@@ -26,6 +26,7 @@ class ReferenceTrackingConfig(Config):
     pronoun_move_p: float = 0.3
     swap_move_p: float = 0.2
     affected_target_p: float = 0.8
+    carry_p: float = 0.8  # chance that a swap or bulk move takes the followed ball along
 
     prefer_indirect_p: float = 0.2  # Bumped to force tracking coupling in Winograd zero-level
     winograd_p: float = 0.35
@@ -42,7 +43,7 @@ class ReferenceTrackingConfig(Config):
         self.chain_len   = sround(self.chain_len + 0.4 * level)
         self.extra_facts = sround(self.extra_facts + 0.5 * level)
 
-        self.bulk_move_p        = min(0.75, self.bulk_move_p + 0.03 * level)
+        self.bulk_move_p        = min(0.75, self.bulk_move_p + 0.08 * level)
         self.pronoun_move_p     = min(0.55, self.pronoun_move_p + 0.04 * level)
         self.prefer_indirect_p  = min(1.0,  self.prefer_indirect_p + 0.2 * level)
         self.winograd_p         = min(0.85, self.winograd_p + 0.04 * level)
@@ -61,16 +62,16 @@ class ReferenceTracking(Task):
                          the referent's current box (forcing both skills).
     """
     summary = "Track locations of balls in boxes across moves, swaps, and coreferences."
-    task_version = 1
+    task_version = 2
 
     def __init__(self, config=None):
         super().__init__(config=config or ReferenceTrackingConfig())
 
     @staticmethod
-    def _tracking_target(balls, affected, affected_target_p):
+    def _tracking_target(balls, affected, affected_target_p, followed):
         untouched = [ball for ball in balls if ball not in affected]
         if affected and (not untouched or random.random() < affected_target_p):
-            return random.choice(sorted(affected))
+            return followed if followed in affected else random.choice(sorted(affected))
         return random.choice(untouched or balls)
 
     def _box_inv(
@@ -120,7 +121,11 @@ class ReferenceTracking(Task):
         bulk_p: float,
         pronoun_p: float,
         swap_p: float,
+        followed: str,
+        carry_p: float,
     ) -> Tuple[List[str], List[str], set[str]]:
+        """A named move states where its ball goes, so nothing before it matters for that ball. The
+        followed ball is therefore named at most at the start, then carried by swaps and bulk moves."""
         sents: List[str] = []
         resolved: List[str] = []
         last_explicit: Optional[str] = None
@@ -130,6 +135,9 @@ class ReferenceTracking(Task):
             singles = self._single_occupants(placement, boxes, balls)
             if len(singles) >= 2 and random.random() < swap_p:
                 x, y = random.sample(list(singles), 2)
+                home = placement[followed]
+                if home in singles and home not in (x, y) and random.random() < carry_p:
+                    x = home
                 affected.update((singles[x], singles[y]))
                 placement[singles[x]], placement[singles[y]] = y, x
                 text = f"Swap the balls in {x} and {y}."
@@ -142,7 +150,7 @@ class ReferenceTracking(Task):
                 inv = self._box_inv(placement, boxes, balls)
                 nonempty = [x for x, bs in inv.items() if bs]
                 if nonempty:
-                    src = random.choice(nonempty)
+                    src = placement[followed] if random.random() < carry_p else random.choice(nonempty)
                     dst = random.choice([x for x in boxes if x != src])
                     affected.update(inv[src])
                     for b in balls:
@@ -172,7 +180,7 @@ class ReferenceTracking(Task):
                 resolved.append(f"Move {b} from {src} to {dst}.")
                 last_explicit = None
             else:
-                b = random.choice(balls)
+                b = random.choice([x for x in balls if x != followed] if sents else balls)
                 src = placement[b]
                 candidates = [x for x in boxes if x != src]
                 if not candidates:
@@ -266,10 +274,11 @@ class ReferenceTracking(Task):
         initial_placement = {b: random.choice(boxes) for b in balls}
         placement = dict(initial_placement)
 
+        followed = random.choice(balls)
         moves, resolved_moves, affected = self._do_moves(
             placement, balls, boxes,
             int(c.n_steps), float(c.bulk_move_p), float(c.pronoun_move_p),
-            float(c.swap_move_p),
+            float(c.swap_move_p), followed, float(c.carry_p),
         )
         prefer_indirect = random.random() < float(c.prefer_indirect_p)
         base_payload = {
@@ -281,7 +290,7 @@ class ReferenceTracking(Task):
         # ---- pure tracking ----
         if random.random() >= float(c.winograd_p):
             target = self._tracking_target(
-                balls, affected, float(c.affected_target_p)
+                balls, affected, float(c.affected_target_p), followed
             )
             desc = _qualify_desc(
                 self._pick_desc(target, balls, colors, initial_placement, boxes, prefer_indirect)
@@ -307,6 +316,8 @@ class ReferenceTracking(Task):
             a, b = random.sample(singles, 2)
         else:
             a, b = random.sample(balls, 2)
+        if ask_loc and followed not in (a, b):
+            a, b = random.sample([followed, a], 2)
 
         larger  = random.choice([a, b])
         smaller = b if larger == a else a
