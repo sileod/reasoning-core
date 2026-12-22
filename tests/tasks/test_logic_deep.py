@@ -1,4 +1,5 @@
 from collections import Counter
+from types import SimpleNamespace
 
 from easydict import EasyDict as edict
 from reasoning_core import get_task, list_tasks, score_answer
@@ -24,6 +25,7 @@ from reasoning_core.tasks.logic_depth import (
     group_entity_facts,
     hard_target,
     naf_chase,
+    necessary_indices,
     opposite,
     render,
     render_naf,
@@ -216,6 +218,23 @@ def test_multistep_evidence_retrieval_generates():
     assert ex.metadata.support_indices == ex.metadata.necessary_indices
     assert task.score_answer(ex.answer, ex) == 1
     assert task.score_answer("[]", ex) == float(ex.answer == "[]")
+
+
+def test_a_premise_with_a_stated_contrapositive_is_not_necessary():
+    x, y = "?x", "?y"
+    facts = [Atom("below", ("lamp", "coin")), Atom("above", ("lamp", "vase"))]
+    inverse = Rule((Atom("below", (x, y)),), Atom("above", (y, x)))
+    contrapositive = Rule((Atom("above", (x, y), False),), Atom("below", (y, x), False))
+
+    def necessary(rules):
+        theory = Theory(facts, rules, [], {}, {"object": ["lamp", "coin", "vase"]})
+        source = {premise: i for i, premise in enumerate((*facts, *rules))}
+        return necessary_indices(SimpleNamespace(
+            theory=theory, res=chase(theory), source=source, target=Atom("above", ("coin", "lamp"))
+        ))
+
+    assert necessary([inverse]) == [0, 2]
+    assert necessary([inverse, contrapositive]) == [0]
 
 
 def test_multistep_abduction_generates():

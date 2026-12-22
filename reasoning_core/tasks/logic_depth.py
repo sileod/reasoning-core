@@ -7,6 +7,7 @@ import re
 from typing import Optional
 
 from easydict import EasyDict as edict
+import z3
 
 from reasoning_core.template import Config, Entry, Task, render_payload, stochastic_rounding as sround
 from reasoning_core.utils import parse_space_ints, score_space_ints
@@ -1821,25 +1822,40 @@ def minimal_abductions(theory, candidates, target, max_k=2):
     return []
 
 
+def _grounded(premise, entities):
+    """The stated premise (fact or rule) as a z3 formula over its ground atoms."""
+    def lit(atom):
+        var = z3.Bool(f"{atom.pred}{atom.args}")
+        return var if atom.sign else z3.Not(var)
+
+    if isinstance(premise, Atom):
+        return lit(premise)
+    atoms, checks = body_atoms(premise.body), body_checks(premise.body)
+    names = sorted({x for a in (*atoms, premise.head) for x in a.args if is_var(x)})
+    envs = (dict(zip(names, xs)) for xs in itertools.product(entities, repeat=len(names)))
+    return z3.And([
+        z3.Implies(z3.And([lit(_subst(a, env)) for a in atoms]), lit(_subst(premise.head, env)))
+        for env in envs if all(env.get(x) != env.get(y) for _, x, y in checks)
+    ])
+
+
 def necessary_indices(case):
+    """Premises without which the target is no longer entailed. Decided classically: forward chaining
+    alone misses proofs by contraposition, so it would call replaceable premises necessary."""
     if case.target is None:
         return []
-    # Any globally necessary premise must occur in every proof, including this one.
+    entities = sorted({x for xs in case.theory.entities.values() for x in xs})
+    solver = z3.Solver()
+    solver.add(z3.Not(_grounded(case.target, entities)))
+    lines = defaultdict(list)
+    for premise in (*case.theory.facts, *case.theory.rules):
+        lines[case.source[premise]].append(_grounded(premise, entities))
+    kept = {i: z3.Bool(f"line {i}") for i in lines}
+    for i, formulas in lines.items():
+        solver.add(z3.Implies(kept[i], z3.And(formulas)))
+    # A necessary premise occurs in every proof, including this one.
     support = sorted(support_sources(case.target, case.res.derivations, case.source))
-    nec = []
-    for i in support:
-        keep = lambda x: case.source.get(x) != i
-        sub = Theory(
-            [a for a in case.theory.facts if keep(a)],
-            [r for r in case.theory.rules if keep(r)],
-            case.theory.denials,
-            case.theory.pred_sigs,
-            case.theory.entities,
-            case.theory.domain_pack,
-        )
-        if case.target not in chase(sub, max_depth=None).closure:
-            nec.append(i)
-    return nec
+    return [i for i in support if solver.check([v for j, v in kept.items() if j != i]) == z3.sat]
 
 
 def parse_indices(s):
@@ -2125,7 +2141,7 @@ def _canonical_premise_order(meta):
 
 class MultistepEvidenceRetrieval(Task):
     summary = "Retrieve the specific premise indexes required to prove a logical hypothesis."
-    task_version = 3
+    task_version = 4
     def __init__(self, config=None):
         super().__init__(config=config or MultistepNLIConfig())
         self._case_state = {}
