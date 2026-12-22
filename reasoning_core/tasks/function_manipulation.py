@@ -1,6 +1,7 @@
 import ast
 import math
 import random
+import re
 from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
@@ -524,8 +525,17 @@ def _render_definition(definition):
     )
 
 
+def _plain_math(text):
+    """Simple LaTeX and implicit products (the prompt is in LaTeX) as Python arithmetic."""
+    text = re.sub(r"\\[()\[\],]|\\left|\\right|\$", " ", str(text))
+    text = re.sub(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"((\1)/(\2))", text)
+    text = re.sub(r"\\cdot|\\times", "*", text)
+    text = re.sub(r"\^\s*\{(\d+)\}", r"^\1", text)
+    return re.sub(r"(?<=[\dx)])\s*(?=[x(])", "*", text).replace("^", "**").strip()
+
+
 def _safe_polynomial(text):
-    text = str(text).strip().replace("^", "**")
+    text = _plain_math(text)
     if not text or len(text) > 10_000:
         return None
     try:
@@ -563,7 +573,7 @@ def _safe_polynomial(text):
 
 def _parse_fraction(answer):
     try:
-        return Fraction(str(answer).strip().replace(" ", ""))
+        return Fraction(re.sub(r"[\s()]", "", _plain_math(answer)))
     except (ValueError, ZeroDivisionError):
         return None
 
@@ -627,6 +637,7 @@ class FunctionManipulationConfig(Config):
 class FunctionManipulation(Task):
     config_cls = FunctionManipulationConfig
     summary = "Multistep symbolic function manipulation with composition, local inverses, calculus, and short exact answers."
+    task_version = 2  # answers may use implicit products and simple LaTeX
 
     def generate_entry(self):
         cfg = self.config
