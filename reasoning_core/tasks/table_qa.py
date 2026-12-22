@@ -538,6 +538,16 @@ def interesting_result(result, plan):
     return result.nunique(dropna=False).sum() > 1
 
 
+def has_visible_ties(conn, plan, n_columns):
+    """Whether rows equal on every ORDER BY key can be swapped (or cut by LIMIT) with a different result."""
+    query, limit = render_query(replace(plan, limit=None)), f" LIMIT {plan.limit}" if plan.limit is not None else ""
+    broken = [
+        conn.execute(query + "".join(f", {i + 1} {way}" for i in range(n_columns)) + limit).df()
+        for way in ("ASC", "DESC")
+    ]
+    return not broken[0].equals(broken[1])
+
+
 def sample_query(conn, config, max_tries=80):
     for _ in range(max_tries):
         plan = sample_query_plan(config)
@@ -550,6 +560,8 @@ def sample_query(conn, config, max_tries=80):
                 name: not conn.execute(render_query(ablated)).df().equals(result)
                 for name, ablated in semantic_ablations(plan)
             }
+            if plan.order_by and has_visible_ties(conn, plan, len(result.columns)):
+                continue
         except Exception:
             continue
         if interesting_result(result, plan) and all(checks.values()):
@@ -574,7 +586,7 @@ def sample_query(conn, config, max_tries=80):
 
 class TableQA(Task):
     summary = "Answer queries on tabular data by executing SQL queries over dataframes."
-    task_version = 5
+    task_version = 6  # no ties under ORDER BY; rows in any order without it
 
     def __init__(self, config=None):
         super().__init__(config=config or TableQAConfig())
@@ -674,6 +686,8 @@ class TableQA(Task):
             a, e = parse(ans), parse(entry.answer)
             
             if len(a) != len(e): return 0.0
+            if "ORDER BY" not in entry.metadata.get("query", "ORDER BY"):
+                a, e = sorted(a), sorted(e)
             for ar, er in zip(a, e):
                 if len(ar) != len(er): return 0.0
                 for av, ev in zip(ar, er):

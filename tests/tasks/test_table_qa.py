@@ -1,10 +1,12 @@
 from collections import Counter
 from datetime import date
 
+import duckdb
 import numpy as np
 import pandas as pd
 
 import reasoning_core.tasks.table_qa as table_qa
+from reasoning_core.template import Entry
 from reasoning_core.tasks.table_qa import (
     Predicate, QueryPlan, TableEquivalence, TableQA, TableQAConfig,
     canonical_scalar, canonical_table, corrupt_table, equivalence_display,
@@ -125,6 +127,30 @@ def test_table_qa_difficulty_increases_semantic_complexity():
     assert hard.column_slack > easy.column_slack
 
 
-def test_table_qa_task_version_is_five():
+def test_table_qa_task_version_is_six():
     entry = TableQA(TableQAConfig(complexity=0)).generate_example(max_tokens=0)
-    assert entry.metadata._task_version == 5
+    assert entry.metadata._task_version == 6
+
+
+def test_row_order_counts_only_with_order_by():
+    task = TableQA()
+    entry = lambda query: Entry(metadata={"is_scalar": False, "query": query}, answer="a,1\nb,2\nb,3")
+    free = entry("SELECT DISTINCT c, v FROM dataframe")
+    ordered = entry("SELECT c, v FROM dataframe ORDER BY v ASC")
+    assert task.score_answer("b,3\na,1\nb,2", free) == 1
+    assert task.score_answer("b,3\na,1\nb,1", free) == 0
+    assert task.score_answer("b,3\na,1\nb,2", ordered) == 0
+
+
+def test_result_does_not_depend_on_table_row_order():
+    conn = duckdb.connect()
+    config = TableQAConfig(complexity=8.0)
+    for _ in range(30):
+        df, query, result, _ = table_qa.sample_query(conn, config)
+        conn.register("dataframe", df.sample(frac=1).reset_index(drop=True))
+        shuffled = conn.execute(query).df()
+        if "ORDER BY" in query:
+            assert shuffled.equals(result), query
+        else:
+            rows = lambda table: sorted(table.astype(str).values.tolist())
+            assert rows(shuffled) == rows(result), query
