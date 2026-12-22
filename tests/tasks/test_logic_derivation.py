@@ -129,9 +129,10 @@ def test_logic_derivation_registers_generates_and_scores():
     assert score_answer(ex.answer, ex) == 1
     assert ex.prompt.startswith("Premise:\n0: ")
     assert ex.prompt.endswith(
-        "Give a shortest derivation of the target, one step per line, as\n"
-        "rule ID: input IDs => conclusion\n"
-        "Input IDs are premise IDs, or @0, @1, ... for the conclusions of the first, second, ... step."
+        "The answer is a shortest derivation of the target, one step per line:\n"
+        "rule ID: input IDs => conclusion   (such as 7: 2 @0 => ...)\n"
+        "Input IDs are premise IDs, or @0, @1, ... for the conclusions of the first, second, ... step.\n"
+        "Word each conclusion like the premises."
     )
 
     spaced = ex.answer.replace(":", " : ").replace("=>", " => ")
