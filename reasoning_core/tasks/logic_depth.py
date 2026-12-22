@@ -1830,8 +1830,9 @@ def minimal_abductions(theory, candidates, target, max_k=2):
     return []
 
 
-def _grounded(premise, entities):
-    """The stated premise (fact or rule) as a z3 formula over its ground atoms."""
+def _grounded(premise, entities, distinct=False):
+    """The stated premise (fact or rule) as a z3 formula over its ground atoms; with `distinct`, a rule
+    only applies to different entities."""
     def lit(atom):
         var = z3.Bool(f"{atom.pred}{atom.args}")
         return var if atom.sign else z3.Not(var)
@@ -1844,10 +1845,11 @@ def _grounded(premise, entities):
     return z3.And([
         z3.Implies(z3.And([lit(_subst(a, env)) for a in atoms]), lit(_subst(premise.head, env)))
         for env in envs if all(env.get(x) != env.get(y) for _, x, y in checks)
+        and (not distinct or len(set(env.values())) == len(env))
     ])
 
 
-def necessary_indices(case):
+def necessary_indices(case, distinct=False):
     """Premises without which the target is no longer entailed. Decided classically: forward chaining
     alone misses proofs by contraposition, so it would call replaceable premises necessary."""
     if case.target is None:
@@ -1857,7 +1859,7 @@ def necessary_indices(case):
     solver.add(z3.Not(_grounded(case.target, entities)))
     lines = defaultdict(list)
     for premise in (*case.theory.facts, *case.theory.rules):
-        lines[case.source[premise]].append(_grounded(premise, entities))
+        lines[case.source[premise]].append(_grounded(premise, entities, distinct))
     kept = {i: z3.Bool(f"line {i}") for i in lines}
     for i, formulas in lines.items():
         solver.add(z3.Implies(kept[i], z3.And(formulas)))
@@ -2160,7 +2162,9 @@ class MultistepEvidenceRetrieval(Task):
             if not case:
                 continue
             nec = necessary_indices(case)
-            if not nec:
+            # A premise can be dispensable only by applying a rule to one entity twice ("no one is their
+            # own ancestor"): correct, but not how the question reads.
+            if not nec or nec != necessary_indices(case, distinct=True):
                 continue
             meta = case_metadata(case, key)
             meta.necessary_indices = nec
