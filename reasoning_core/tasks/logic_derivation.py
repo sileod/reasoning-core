@@ -321,7 +321,7 @@ class LogicDerivation(Task):
                 case.target,
                 max_depth=case.derivation.depth,
             )
-            if trace is None or not trace.unique:
+            if trace is None or trace.truncated:
                 continue
             valid = shortest_traces(case.theory, case.res, case.source, case.target, trace.size)
             if valid is None:
@@ -345,9 +345,9 @@ class LogicDerivation(Task):
                 ),
                 "target": meta.target,
             }
-            return Entry(meta, trace.answer)
+            return Entry(meta, trace.traces[0])
 
-        raise RuntimeError("could not generate a unique logic_derivation example")
+        raise RuntimeError("could not generate a logic_derivation example")
 
     def render_prompt(self, meta):
         return (
