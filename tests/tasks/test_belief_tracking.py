@@ -1,6 +1,7 @@
 import json
 import random
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 
@@ -23,6 +24,7 @@ from reasoning_core.tasks.belief_tracking import (
     expected_views,
     materialize,
     rematerialized_critical_specs,
+    shared_report_answer,
     rematerialized_trap_specs,
     replay,
     report_spec_is_sound,
@@ -125,6 +127,29 @@ def test_delivery_awareness_depends_on_explicit_mechanism():
     unconfirmed_event = materialize([move(), unconfirmed], INIT, AGENTS, 3)[1]
     assert ("Bob", "Carol", "Bob") in face_event.views
     assert ("Bob", "Carol", "Bob") not in unconfirmed_event.views
+
+
+def test_shared_report_answer_reads_spoken_claims_as_common_knowledge():
+    init, fact = {("loc", "key"): "tin"}, ("loc", "key")
+    claim = EventSpec(
+        kind="report", actor="Bob", target="Carol", policy="honest", report_type="direct_claim",
+        scene="face_to_face", object="key", content_source_chain=("Bob",),
+        attribution_update=False, adoption_policy="accept",
+    )
+    nested = ("Carol", "Bob", "Carol", "Bob")
+
+    def answers(report_spec, chain):
+        specs = [move(), report_spec]
+        trace = materialize(specs, init, AGENTS, 4)
+        return replay(trace, init, chain)[fact], shared_report_answer(specs, trace, init, chain, fact)
+
+    # Bob saw the key go to the drawer and says so: Carol knows that Bob knows that she heard it.
+    assert answers(claim, nested) == ("tin", "drawer")
+    assert answers(replace(claim, scene="unconfirmed_message"), nested) == ("tin", "tin")
+    assert answers(replace(claim, scene="failed_message"), ("Carol", "Bob")) == ("tin", "tin")
+    # A lie does not change what the liar believes.
+    lie = report("Bob", "Carol", ("Bob",), policy="deceptive")
+    assert answers(lie, ("Bob",)) == ("drawer", "drawer")
 
 
 def test_failed_delivery_has_no_effect():

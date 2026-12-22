@@ -157,6 +157,33 @@ def replay(trace, init, chain=()):
     return state
 
 
+def shared_report_answer(specs, trace, init, chain, fact):
+    """Answer for `chain` if delivered reports also teach what the speaker claims to believe, and
+    acknowledged ones are common knowledge of speaker and listener. Stories where this differs from
+    `replay` are ambiguous."""
+    chain = tuple(chain)
+    location = replay((), init, chain)[fact]
+    for spec, event in zip(specs, trace):
+        percept = event.views.get(chain)
+        if spec.kind == "report" and spec.scene != "failed_message" and spec.object == fact[1]:
+            knowers = [(spec.target,)]
+            if spec.scene != "unconfirmed_message":
+                pair = (spec.actor, spec.target) * len(chain)
+                knowers = [pair[start:start + n] for start in (0, 1) for n in range(1, len(chain) + 1)]
+            content = spec.asserted_proposition_chain or (spec.actor,)
+            readings = {_collapse_adjacent(k + content) for k in knowers}
+            if spec.adoption_policy == "accept":
+                readings |= {k for k in knowers if k[-1] == spec.target}
+            if chain in readings and chain != content:  # what the speaker says may be a lie
+                location = event.details[1]
+                continue
+        if percept is not None and percept.kind == "move" and percept.args[0] == fact[1]:
+            location = percept.args[1]
+        elif percept is not None and percept.kind == "claim" and percept.args[2] == fact[1]:
+            location = percept.args[3]
+    return location
+
+
 def profile(trace, init, chain, fact):
     return [replay(trace, init, tuple(chain)[:i])[fact] for i in range(len(chain) + 1)]
 
@@ -625,7 +652,7 @@ def _join(items):
 class BeliefTracking(DevTask):
     summary = "Track ordered beliefs through observation and communication."
     config_cls = BeliefTrackingConfig
-    task_version = 2
+    task_version = 3
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -1157,6 +1184,7 @@ class BeliefTracking(DevTask):
             _deceptive, conflicts = certified_report_properties(twin_specs, twin_trace, init)
             if (
                 answer != original_answer
+                and shared_report_answer(twin_specs, twin_trace, init, chain, fact) == answer
                 and len(causal_twin) == knobs["critical_event_count"]
                 and len(necessity) == knobs["critical_event_count"]
                 and len(traps) >= knobs["epistemic_traps"]
@@ -1198,6 +1226,8 @@ class BeliefTracking(DevTask):
             chain, obj, causal, _necessity, _traps = candidate
             fact = ("loc", obj)
             answer = replay(trace, init, chain)[fact]
+            if shared_report_answer(specs, trace, init, chain, fact) != answer:
+                continue
             twins = self._twins(
                 specs, init, agents, knobs["modal_depth"], chain, fact, causal,
                 containers, knobs, answer,
