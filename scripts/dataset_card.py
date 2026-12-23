@@ -27,6 +27,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1] / "datasets"
 ORG = "reasoning-core"
+WITHDRAWN = {"procedural-pile": {"multistep_evidence_retrieval"}}  # registered tasks whose released rows were removed
 STAT = re.compile(r"(<!-- stat:(\w+) -->)(.*?)(<!-- /stat -->)")
 ROW = re.compile(r"^(- \*\*(?P<area>[^*]+)\*\* · )(?P<n>\d+)(: )(?P<tasks>.*?)()$", re.M)
 SIZE_BUCKETS = [(1e3, "n<1K"), (1e4, "1K<n<10K"), (1e5, "10K<n<100K"), (1e6, "100K<n<1M"),
@@ -98,7 +99,9 @@ def render(text, stats):
     rows = list(ROW.finditer(body))
     if not rows:
         raise SystemExit("no `- **Area** · N: ...` catalogue lines found")
-    listed = {task for tasks in AREAS.values() for task in tasks}
+    withdrawn = WITHDRAWN.get(stats["repo"].split("/")[-1], set())
+    areas = {area: [t for t in tasks if t not in withdrawn] for area, tasks in AREAS.items()}
+    listed = {task for tasks in areas.values() for task in tasks}
     problems = []
     if missing := sorted(set(stats["tasks"]) - listed):
         problems.append(f"in the data but in no area of registry.AREAS: {missing}")
@@ -107,7 +110,7 @@ def render(text, stats):
     if problems:
         raise SystemExit("task catalogue out of sync:\n  " + "\n  ".join(problems))
     catalogue = "\n".join(f"- **{area}** · {len(tasks)}: " + ", ".join(f"`{t}`" for t in tasks)
-                          for area, tasks in AREAS.items())
+                          for area, tasks in areas.items())
     body = body[:rows[0].start()] + catalogue + body[rows[-1].end():]
 
     front = yaml.safe_dump(meta, sort_keys=False, allow_unicode=True, width=1000)

@@ -1,6 +1,6 @@
 {
  "repo": "reasoning-core/procedural-pile",
- "revision": "eacc139bf544d35aeb482d5a5695264825e9a1f6",
+ "revision": "2480e80f4e8bee5355d69cc2e37f6b93aad85665",
  "features": [
   {
    "name": "task",
@@ -28,8 +28,8 @@
   }
  ],
  "splits": {
-  "test": 248013,
-  "train": 24558225
+  "test": 243472,
+  "train": 24098255
  },
  "tasks": {
   "analogical_case_matching": 464511,
@@ -63,7 +63,6 @@
   "most_probable_evidence": 464511,
   "most_probable_outcome": 364642,
   "multistep_abduction": 464511,
-  "multistep_evidence_retrieval": 464511,
   "multistep_nli": 464511,
   "parsing_derivation": 464511,
   "planar_geometry_relations": 464511,
@@ -89,6 +88,6 @@
   "unification_entailment": 437573
  },
  "modes": {
-  "instruct": 24806238
+  "instruct": 24341727
  }
 }
