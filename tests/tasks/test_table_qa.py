@@ -144,8 +144,14 @@ def test_row_order_counts_only_with_order_by():
     assert task.score_answer("b,3\na,1\nb,1", free) == 0
     assert task.score_answer("b,3\na,1\nb,2", ordered) == 0
     assert task.score_answer("b,NaN\na,NaN\nb,NaN", free) == 0
-    assert task.score_answer("name,total\na,1\nb,2\nb,3", free) == 1
+    assert task.score_answer("c,v\na,1\nb,2\nb,3", free) == 1
     assert task.score_answer("a,1\na,1\nb,2\nb,3", free) == 0  # an extra row is not a header
+    paid = Entry(metadata={"is_scalar": False, "query": "SELECT c AS status FROM dataframe WHERE d = 'late'"}, answer="paid\npending")
+    assert task.score_answer('"status"\npaid\npending', paid) == 1
+    assert task.score_answer("cancelled\npaid\npending", paid) == 0
+    assert task.score_answer("late\npaid\npending", paid) == 0
+    close = Entry(metadata={"is_scalar": False, "query": "SELECT c FROM dataframe"}, answer="0.01\n0.02\n0.03")
+    assert task.score_answer("0.02\n0.03\n0.01", close) == 1
 
 
 def test_result_does_not_depend_on_table_row_order():

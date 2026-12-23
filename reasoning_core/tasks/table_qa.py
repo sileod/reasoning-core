@@ -671,9 +671,10 @@ class TableQA(Task):
             lines = s.strip().splitlines()
             ref_lines = reference.strip().splitlines()
             if len(lines) == len(ref_lines) + 1:
-                # A header has no number and is not a repeated row
-                header = [cell.strip() for cell in lines[0].split(",")]
-                if lines[0].strip() not in ref_lines and not any(map(isnumeric, header)):
+                # A header repeats names of the query, outside its string literals
+                names = re.sub(r"'[^']*'", "", entry.metadata.get("query", "")).lower()
+                header = [cell.strip().strip('"').lower() for cell in lines[0].split(",")]
+                if not any(map(isnumeric, header)) and all(cell and cell in names for cell in header):
                     return "\n".join(lines[1:])
             return s
 
@@ -698,8 +699,9 @@ class TableQA(Task):
             if len(a) != len(e): return 0.0
             if "ORDER BY" in entry.metadata.get("query", "ORDER BY"):
                 return float(all(map(same_row, a, e)))
-            for er in e:  # each expected row takes one row of the reply
-                match = next((i for i, ar in enumerate(a) if same_row(ar, er)), None)
+            # Each expected row takes one row of the reply, an identical one if there is
+            for er in sorted(e, key=lambda er: er not in a):
+                match = a.index(er) if er in a else next((i for i, ar in enumerate(a) if same_row(ar, er)), None)
                 if match is None: return 0.0
                 a.pop(match)
             return 1.0
