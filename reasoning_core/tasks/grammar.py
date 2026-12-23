@@ -596,7 +596,7 @@ class ParsingDerivationConfig(GrammarConfig):
 
 class ParsingDerivation(Task):
     summary = "Determine the derivation production rule sequence parsing a given string."
-    task_version = 5  # 3: strings are no longer perturbed (the rate was reset to 0.5 by set_level); 4: replies must be rule labels only; 5: the prompt shows the answer format, partial credit stops at the first wrong rule
+    task_version = 5  # 3: strings are no longer perturbed (the rate was reset to 0.5 by set_level); 4: replies must be rule labels only; 5: the prompt shows the answer format, partial credit stops at the first wrong rule, a derivation has at least one choice
     def __init__(self, config=None):
         super().__init__(config=config or ParsingDerivationConfig())
 
@@ -610,6 +610,9 @@ class ParsingDerivation(Task):
                 answer = " ".join(labels[str(p)] for p in meta.parses[0].productions())
             except KeyError:
                 continue
+            rules_of = Counter(rule.split(" -> ")[0] for rule in labels)
+            if all(rules_of[str(p.lhs())] == 1 for p in meta.parses[0].productions()):
+                continue  # every step is forced: the string need not be read (a third of the examples)
             meta.pop("parses", None)
             if "cot" in meta:  # older easydict (fleet) pop() raises on a missing key, default or not
                 meta.pop("cot")

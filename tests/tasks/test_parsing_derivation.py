@@ -1,3 +1,5 @@
+import random
+
 from easydict import EasyDict as edict
 from nltk import CFG
 
@@ -45,3 +47,13 @@ def test_labeled_rules_map_bnf_style_back_to_productions():
 
     assert "::=" in rendered
     assert set(labels) == {"S -> A", "A -> 'a'"}
+
+
+def test_a_derivation_needs_a_choice():
+    random.seed(0)
+    task = ParsingDerivation()
+    for _ in range(15):
+        entry = task.generate_example(level=1, max_tokens=0)
+        heads = [line.split()[1] for line in entry.metadata.labeled_g.splitlines()]
+        rules = dict(zip((line.split(":")[0] for line in entry.metadata.labeled_g.splitlines()), heads))
+        assert any(heads.count(rules[label]) > 1 for label in entry.answer.split())
