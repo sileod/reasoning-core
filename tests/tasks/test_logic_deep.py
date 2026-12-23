@@ -1,4 +1,5 @@
 import random
+import re
 from collections import Counter
 from types import SimpleNamespace
 
@@ -19,10 +20,11 @@ from reasoning_core.tasks.logic_depth import (
     MultistepNLI,
     MultistepNLIConfig,
     _binary_query,
+    _domain_pack,
+    _prompt_size,
     chase,
     choose_naf_example,
     close_with,
-    derivation_rules,
     generate_case,
     group_entity_facts,
     hard_target,
@@ -33,7 +35,6 @@ from reasoning_core.tasks.logic_depth import (
     render_naf,
     rule_text,
     stratify_rules,
-    support_atoms,
     support_sources,
 )
 
@@ -96,8 +97,7 @@ def test_multistep_neutral_is_a_hard_near_miss_at_level_zero():
         target = case.hyp if case.hyp in completed.derivations else opposite(case.hyp)
         assert target in completed.derivations
         assert hard_target(target, completed.derivations, cfg)
-        proof_size = len(support_atoms(target, completed.derivations)) + len(derivation_rules(target, completed.derivations))
-        assert len(case.lines) == proof_size + cfg.n_distractors
+        assert len(case.lines) == _prompt_size(cfg)
     # The generator balances signs with slack: it only pushes back once one side leads by
     # more than six, and even then it lets one through a fifth of the time. Twelve draws
     # therefore come out even-ish, not even.
@@ -154,14 +154,8 @@ def test_defeasible_nli_uses_compact_natural_language():
     assert "it cannot be shown that" not in prompt
 
 
-@pytest.mark.parametrize(
-    ("sign_counts", "expected_sign"),
-    [
-        (Counter({("contradiction", True): 1}), False),
-        (Counter({("contradiction", False): 1}), True),
-    ],
-)
-def test_defeasible_contradiction_balances_both_hypothesis_signs(sign_counts, expected_sign):
+@pytest.mark.parametrize("sign", (True, False))
+def test_defeasible_contradiction_has_the_requested_sign(sign):
     sigs = {p: PredSig(p, ("person",)) for p in ("known", "exception", "p", "q")}
     theory = Theory(
         facts=[Atom("known", ("alice",))],
@@ -181,15 +175,9 @@ def test_defeasible_contradiction_balances_both_hypothesis_signs(sign_counts, ex
     )
     res = naf_chase(theory)
     cfg = DefeasibleNLIConfig(min_target_depth=1, max_target_depth=1, min_naf_rules_in_proof=1)
-    choice = choose_naf_example(
-        theory,
-        res,
-        cfg,
-        Counter({"entailment": 1, "neutral": 1}),
-        sign_counts,
-    )
+    choice = choose_naf_example(theory, res, cfg, "contradiction", sign)
     assert choice[0] == "contradiction"
-    assert choice[1].sign is expected_sign
+    assert choice[1].sign is sign
 
 
 def test_defeasible_nli_level2_is_not_all_maybe():
@@ -233,6 +221,37 @@ def test_hypothesis_polarity_does_not_give_the_label_away():
         if meta.label != "neutral":
             seen[meta.hypothesis_sign, meta.label] += 1
     assert min(seen[sign, label] for sign in (True, False) for label in ("entailment", "contradiction")) >= 2, seen
+
+
+ENTITY_WORDS = {name for pack in ("kinship", "spatial") for names in _domain_pack(pack, MultistepNLIConfig(n_entities=8))[0].values() for name in names}
+
+
+def test_new_defeasible_instances_do_not_tie_the_sign_to_the_label():
+    random.seed(0)
+    seen = Counter()
+    for _ in range(120):  # parallel batches start from a fresh instance
+        meta = DefeasibleNLI().generate_example(level=3, max_tokens=0).metadata
+        seen[meta.hypothesis_sign, meta.label] += 1
+    assert min(seen[sign, label] for sign in (True, False) for label in ("entailment", "contradiction")) >= 10, seen
+
+
+def test_premise_order_and_count_do_not_give_the_label_away():
+    random.seed(0)
+    task, first, sizes = MultistepNLI(MultistepNLIConfig(domain_packs=("kinship", "spatial"))), [], {}
+    while len(first) < 60:
+        meta = task.generate_example(level=5, max_tokens=0).metadata
+        cfg = meta._config
+        size = cfg["n_distractors"] + cfg["min_target_support_size"] + cfg["max_target_depth"]
+        assert len(meta.premise) == size
+        named = [w for w in re.findall(r"\w+", " ".join(meta.premise)) if w in re.findall(r"\w+", meta.hypothesis)]
+        words = [w for w in re.findall(r"\w+", meta.hypothesis) if w in ENTITY_WORDS]
+        if meta.label == "neutral" or len(words) != 2 or not set(words) <= set(named):
+            continue
+        forward = named.index(words[0]) < named.index(words[1])
+        down = not re.search(r"below|right of|contain", meta.hypothesis)
+        true = (meta.label == "entailment") == meta.hypothesis_sign
+        first.append((forward == down) == true)
+    assert 0.3 < sum(first) / len(first) < 0.7
 
 
 def test_a_premise_with_a_stated_contrapositive_is_not_necessary():

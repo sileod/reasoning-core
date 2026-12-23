@@ -771,6 +771,7 @@ def sample_theory(cfg):
                     theory.rules.append(rule)
                     used_rules.add(k)
                     break
+    random.shuffle(theory.facts)  # in chain order, the hypothesis entity named first gave the answer
     return theory
 
 
@@ -920,6 +921,16 @@ def _focused_theory(theory, res, targets, n_distractors):
     )
 
 
+def _prompt_size(cfg):
+    """Statements in a prompt, whatever the proof: proof size plus a fixed number of distractors told the long
+    proofs, mostly of negative conclusions, from the short ones."""
+    return cfg.n_distractors + cfg.min_target_support_size + cfg.max_target_depth
+
+
+def _proof_size(target, res):
+    return len(support_atoms(target, res.derivations)) + len(derivation_rules(target, res.derivations))
+
+
 def _max_target_depth(cfg, sign=True):
     """Negative conclusions often take one more step, an exclusion after the positive chain. Without that
     step they are rare at high levels and polarity predicts the label."""
@@ -951,6 +962,12 @@ def close_with(theory, extra):
     return chase(t, max_depth=None)
 
 
+def _rarer_sign(label_signs, label):
+    """The sign seen less often with this label. Ties are random: a new task instance always began with True."""
+    gap = label_signs[(label, True)] - label_signs[(label, False)]
+    return gap < 0 or (gap == 0 and random.random() < 0.5)
+
+
 def choose_example(theory, res, cfg, label_signs=None, label_depths=None):
     label_signs = label_signs or Counter()
     label_depths = label_depths or Counter()
@@ -971,7 +988,7 @@ def choose_example(theory, res, cfg, label_signs=None, label_depths=None):
     labels = [wants, "entailment", "contradiction", "neutral"]
     seen = set()
     def balanced(label, pool):
-        want = True if label_signs[(label, True)] <= label_signs[(label, False)] else False
+        want = _rarer_sign(label_signs, label)
         same = [h for h in pool if h.sign == want]
         return same or pool
     def choose_by_depth(label, pool, target=lambda x: x):
@@ -1044,44 +1061,23 @@ def _naf_support_ok(target, deriv, cfg):
     )
 
 
-def choose_naf_example(theory, res, cfg, label_counts=None, label_signs=None):
-    label_counts = Counter() if label_counts is None else label_counts
-    label_signs = Counter() if label_signs is None else label_signs
-    labels = ("entailment", "contradiction", "neutral")
-    min_count = min(label_counts[x] for x in labels)
-    preferred = [x for x in labels if label_counts[x] == min_count]
-    random.shuffle(preferred)
-    order = preferred + [x for x in labels if x not in preferred]
-
+def choose_naf_example(theory, res, cfg, label, sign):
+    """A hypothesis with this label and sign, or None."""
     derived = [a for a in res.closure if a not in theory.facts and res.derivations[a].depth > 0]
-
-    def balanced(label, pool):
-        want = label_signs[(label, True)] <= label_signs[(label, False)]
-        same = [hyp for hyp in pool if hyp.sign == want]
-        return same or pool
-
-    for label in order:
-        if label == "entailment":
-            pool = balanced(label, [a for a in derived if _naf_support_ok(a, res.derivations, cfg)])
-            if pool:
-                hyp = random.choice(pool)
-                return label, hyp, res.derivations[hyp], support_atoms(hyp, res.derivations)
-        elif label == "contradiction":
-            pool = balanced(label, [opposite(a) for a in derived if _naf_support_ok(a, res.derivations, cfg)])
-            if pool:
-                hyp = random.choice(pool)
-                target = opposite(hyp)
-                return label, hyp, res.derivations[target], support_atoms(target, res.derivations)
-        else:
-            live = {pred_key(r.head) for r in participating_rules(res.derivations)}
-            pool = [
-                a for a in _all_ground_atoms(theory)
-                if a not in res.closure and opposite(a) not in res.closure and pred_key(a) in live
-            ]
-            if pool:
-                hyp = random.choice(balanced(label, pool))
-                return label, hyp, None, set()
-    return None
+    if label == "neutral":
+        live = {pred_key(r.head) for r in participating_rules(res.derivations)}
+        pool = [
+            a for a in _all_ground_atoms(theory, (sign,))
+            if a not in res.closure and opposite(a) not in res.closure and pred_key(a) in live
+        ]
+        return (label, random.choice(pool), None, set()) if pool else None
+    target_sign = sign if label == "entailment" else not sign
+    pool = [a for a in derived if a.sign == target_sign and _naf_support_ok(a, res.derivations, cfg)]
+    if not pool:
+        return None
+    target = random.choice(pool)
+    hyp = target if label == "entailment" else opposite(target)
+    return label, hyp, res.derivations[target], support_atoms(target, res.derivations)
 
 
 def pred_words(pred):
@@ -1531,12 +1527,14 @@ def _hard_neutral(theory, res, cfg, label_signs):
         and hard_target(atom, res.derivations, cfg)
     ]
     candidates = [(hyp, target) for target in targets for hyp in (target, opposite(target))]
-    wanted_sign = label_signs[("neutral", True)] <= label_signs[("neutral", False)]
+    wanted_sign = _rarer_sign(label_signs, "neutral")
     random.shuffle(candidates)
     candidates.sort(key=lambda pair: pair[0].sign != wanted_sign)
     for hyp, target in candidates:
-        proof_size = len(support_atoms(target, res.derivations)) + len(derivation_rules(target, res.derivations))
-        focused = _focused_theory(theory, res, [target], cfg.n_distractors + 1)
+        spare = _prompt_size(cfg) - _proof_size(target, res)
+        if spare < 0:
+            continue
+        focused = _focused_theory(theory, res, [target], spare + 1)
         missing_facts = list(support_atoms(target, res.derivations))
         random.shuffle(missing_facts)
         for missing in missing_facts:
@@ -1561,7 +1559,7 @@ def _hard_neutral(theory, res, cfg, label_signs):
                 and _label_for_atom(chase(known), hyp) == "neutral"
                 and not close_with(known, [hyp]).inconsistent
                 and not close_with(known, [opposite(hyp)]).inconsistent
-                and len(reduced.facts) + len(reduced.rules) == proof_size + cfg.n_distractors
+                and len(reduced.facts) + len(reduced.rules) == _prompt_size(cfg)
             ):
                 completed = close_with(reduced, [missing])
                 if target in completed.derivations and hard_target(target, completed.derivations, cfg):
@@ -1583,7 +1581,7 @@ def generate_case(cfg, allowed_labels=("entailment", "contradiction", "neutral")
         res = chase(theory, max_depth=None)
         if res.inconsistent:
             continue
-        label_signs = domain_signs[theory.domain_pack]
+        label_signs = domain_signs[theory.domain_pack, _prompt_size(cfg)]
         choice = choose_example(theory, res, cfg, label_signs, label_depths)
         if not choice:
             continue
@@ -1626,8 +1624,10 @@ def generate_case(cfg, allowed_labels=("entailment", "contradiction", "neutral")
             continue
         focused = (
             theory if target is None else
-            _focused_theory(theory, res, [target], cfg.n_distractors)
+            _focused_theory(theory, res, [target], _prompt_size(cfg) - _proof_size(target, res))
         )
+        if len(focused.facts) + len(focused.rules) != _prompt_size(cfg):
+            continue
         focused_res = chase(focused, max_depth=None)
         if focused_res.inconsistent or _label_for_atom(focused_res, hyp) != label:
             continue
@@ -1661,7 +1661,10 @@ def generate_naf_case(cfg, allowed_labels=("entailment", "contradiction", "neutr
         state = {}
     label_counts = state.setdefault("label_counts", Counter())
     label_signs = state.setdefault("label_signs", Counter())
-    allowed_labels = set(allowed_labels)
+    # Drawn once: a new draw at each attempt favours the labels and signs that are easy to build
+    fewest = min(label_counts[x] for x in allowed_labels)
+    label = random.choice([x for x in allowed_labels if label_counts[x] == fewest])
+    sign = _rarer_sign(label_signs, label)
     for _ in range(500):
         theory = sample_naf_theory(cfg)
         try:
@@ -1670,12 +1673,10 @@ def generate_naf_case(cfg, allowed_labels=("entailment", "contradiction", "neutr
             continue
         if res.inconsistent:
             continue
-        choice = choose_naf_example(theory, res, cfg, label_counts, label_signs)
+        choice = choose_naf_example(theory, res, cfg, label, sign)
         if not choice:
             continue
-        label, hyp, derivation, support = choice
-        if label not in allowed_labels:
-            continue
+        _, hyp, derivation, support = choice
         lines, source, surf = render(theory)
         target = target_for(label, hyp)
         used_rules = derivation_rules(target, res.derivations) if target is not None else set()
@@ -2109,6 +2110,7 @@ class MultistepNLI(Task):
 
 class DefeasibleNLI(Task):
     summary = "NLI using defeasible logic rules and negation as failure."
+    task_version = 2  # the sign of the hypothesis no longer depends on the label
 
     def __init__(self, config=None):
         super().__init__(config=config or DefeasibleNLIConfig())
