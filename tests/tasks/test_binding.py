@@ -1,3 +1,5 @@
+import random
+
 import pytest
 
 from reasoning_core.template import Entry, edict
@@ -97,3 +99,14 @@ def test_partial_credit_follows_the_reduction():
         assert task.score_answer(term, entry) == 0
         assert scores[0] == 0 and scores[-1] == 1
         assert scores == sorted(scores) and all(s < 0.8 for s in scores[:-1])
+
+
+@pytest.mark.parametrize("level", [0, 3])
+def test_unification_wrong_candidates_look_like_right_ones(level):
+    random.seed(0)
+    task, nested = UnificationEntailment(), {"Yes": [], "No": []}
+    for _ in range(200):
+        entry = task.generate_example(level=level, max_tokens=0)
+        nested[entry.answer].append(entry.metadata.candidate.count("("))
+    mean = {k: sum(v) / len(v) for k, v in nested.items()}
+    assert abs(mean["Yes"] - mean["No"]) < 0.35

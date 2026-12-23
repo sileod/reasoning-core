@@ -1326,41 +1326,12 @@ def _mgu_context_pair(a, b, rng, funcs, consts):
     return (f, *left), (f, *right)
 
 
-def _mgu_mutate(t, rng, funcs, consts, distance=1):
-    out = t
-    for _ in range(max(1, distance)):
-        positions = list(_mgu_positions(out))
-        rng.shuffle(positions)
-        changed = False
-        for path, sub in positions:
-            if not isinstance(sub, tuple) and not _mgu_is_var(sub):
-                choices = [c for c in consts if c != sub]
-                if choices:
-                    out = _mgu_replace(out, path, rng.choice(choices))
-                    changed = True
-                    break
-            if isinstance(sub, tuple):
-                choices = [f for f in funcs if f != sub[0] and _MGU_ARITIES[f] == len(sub) - 1]
-                if choices:
-                    out = _mgu_replace(out, path, (rng.choice(choices), *sub[1:]))
-                    changed = True
-                    break
-        if not changed:
-            unary = [f for f in funcs if _MGU_ARITIES[f] == 1]
-            if unary:
-                path, sub = rng.choice(positions)
-                out = _mgu_replace(out, path, (rng.choice(unary), sub))
-            else:
-                return None
-    return out
-
-
 def _mgu_mutate_close(t, rng, funcs, consts):
     funcs = set(funcs)
     consts = set(consts)
     positions = list(_mgu_positions(t))
     leaf_positions = [(p, x) for p, x in positions
-                      if p and not isinstance(x, tuple) and not _mgu_is_var(x)]
+                      if not isinstance(x, tuple) and not _mgu_is_var(x)]
     rng.shuffle(leaf_positions)
     for path, sub in leaf_positions:
         choices = [c for c in consts if c != sub]
@@ -1385,15 +1356,19 @@ def _mgu_one_step_pairs(equations):
     return out
 
 
+def _mgu_clash(a, b):
+    """Whether two terms differ in a symbol at some aligned position."""
+    if _mgu_is_var(a) or _mgu_is_var(b):
+        return False
+    if isinstance(a, tuple) and isinstance(b, tuple) and a[0] == b[0] and len(a) == len(b):
+        return any(_mgu_clash(x, y) for x, y in zip(a[1:], b[1:]))
+    return a != b
+
+
 def _mgu_surface_decides(candidate):
+    """Whether the candidate can be judged without the equations."""
     a, b = candidate
-    if a == b:
-        return True
-    if not _mgu_vars(a) and not _mgu_vars(b):
-        return True
-    if isinstance(a, tuple) and isinstance(b, tuple):
-        return a[0] != b[0] or len(a) != len(b)
-    return False
+    return a == b or _mgu_clash(a, b)
 
 
 def _mgu_all_symbols(equations):
@@ -1552,29 +1527,30 @@ def _mgu_positive_candidate(cfg, rng, equations, sol, allowed_vars, allow_same=T
     raise RuntimeError("could not build positive candidate")
 
 
-def _mgu_candidate(cfg, rng, equations, sol, want_positive, allowed_vars):
+def _mgu_candidate_pair(cfg, rng, equations, sol, allowed_vars):
+    """An implied candidate and a near miss that differs from it in its right side.
+
+    Both right sides occur never, once or more in the equations: a lookup must not tell them apart.
+    """
     funcs, consts = _mgu_all_symbols(equations)
-    solved = [(v, _mgu_apply(sol, v)) for v in sorted(sol)
-              if v in allowed_vars and _mgu_apply(sol, v) != v]
+    solved = [v for v in sorted(sol) if v in allowed_vars and _mgu_apply(sol, v) != v]
+    present = Counter(t for eq in equations for side in eq for _, t in _mgu_positions(side))
+    look = lambda t: (min(present[t], 2), isinstance(t, tuple), bool(_mgu_vars(t)))
     for _ in range(80):
-        if want_positive:
-            return _mgu_positive_candidate(cfg, rng, equations, sol, allowed_vars)
-
-        pos = _mgu_positive_candidate(cfg, rng, equations, sol, allowed_vars, allow_same=False)
-        bad = _mgu_mutate_close(_mgu_apply(sol, pos[1]), rng, funcs, consts)
-        if bad is not None:
-            cand = (pos[0], bad)
-            if not _mgu_surface_decides(cand) and (cfg.level < 2 or _mgu_close_negative(sol, cand)):
-                return cand
-
-        if cfg.level < 2 and solved:
-            v, t = rng.choice(solved)
-            bad = _mgu_mutate(t, rng, funcs, consts, cfg.candidate_distance)
-            if bad is not None:
-                cand = (v, bad)
-                if not _mgu_surface_decides(cand):
-                    return cand
-    raise RuntimeError("could not build candidate")
+        left, right = _mgu_positive_candidate(cfg, rng, equations, sol, allowed_vars)
+        if _mgu_is_var(right):
+            others = solved
+        else:
+            others = [t for t in sorted(present, key=repr) if not _mgu_is_var(t)]
+            others.append(_mgu_mutate_close(right, rng, funcs, consts))
+        others = [t for t in others if t is not None
+                  and look(t) == look(right)
+                  and not _mgu_surface_decides((left, t))
+                  and _mgu_apply(sol, t) != _mgu_apply(sol, left)
+                  and (cfg.level < 2 or _mgu_close_negative(sol, (left, t)))]
+        if others:
+            return (left, right), (left, rng.choice(others))
+    raise RuntimeError("could not build candidates")
 
 
 def _mgu_core_size(equations, candidate, answer):
@@ -1621,7 +1597,6 @@ class UnificationEntailmentConfig(Config):
     decomposition_depth: int = 1
     num_redundant_equations: int = 0
     num_distractor_equations: int = 0
-    candidate_distance: int = 1
     min_trace_steps: int = 2
     max_equations: int = 6
 
@@ -1633,13 +1608,13 @@ class UnificationEntailmentConfig(Config):
         self.decomposition_depth += level
         self.num_redundant_equations += (level + 1) // 2
         self.num_distractor_equations += level // 3
-        self.candidate_distance += level // 3
         self.min_trace_steps += level
         self.max_equations += level
 
 
 class UnificationEntailment(Task):
     summary = "Decide if an equality is implied by the most general unifier of equations."
+    task_version = 2  # near-miss negatives drawn from the same equations as positives
     config_cls = UnificationEntailmentConfig
 
     def __init__(self, config=None, *args, **kwargs):
@@ -1658,8 +1633,8 @@ class UnificationEntailment(Task):
                     core_vars.update(_mgu_equation_vars(eq))
 
         if cfg.level <= 1 and rng.random() < 0.35:
-            v = _mgu_new_var(state)
-            add((('f', v), ('f', rng.choice(_MGU_CONSTS))), 'core')
+            v, w = _mgu_new_var(state), _mgu_new_var(state)
+            add((('p', v, w), ('p', *rng.sample(_MGU_CONSTS, 2))), 'core')
         else:
             add(_mgu_common_instance_equation(cfg, rng, state), 'core')
             for _ in range(max(0, min(cfg.n_bindings, 2 + cfg.level // 2) - 1)):
@@ -1705,7 +1680,12 @@ class UnificationEntailment(Task):
             try:
                 equations, eq_tags, core_vars = self._build_equations(rng)
                 _, sol, stats = _mgu_candidate_answer(equations, ('x0', 'x0'))
-                candidate = _mgu_candidate(cfg, rng, equations, sol, target == 'yes', core_vars)
+                pair = _mgu_candidate_pair(cfg, rng, equations, sol, core_vars)
+                # Equations must suit both answers, or their shape would tell which one was drawn.
+                if not all(_mgu_validate(cfg, equations, c, a, sol, stats)
+                           for c, a in zip(pair, ('yes', 'no'))):
+                    continue
+                candidate = pair[target == 'no']
                 equations = [(b, a) if rng.random() < 0.5 else (a, b)
                              for a, b in equations]
                 if rng.random() < 0.5:
@@ -1715,8 +1695,6 @@ class UnificationEntailment(Task):
             except (RuntimeError, ValueError):
                 continue
             if answer != target:
-                continue
-            if not _mgu_validate(cfg, equations, candidate, answer, sol, stats):
                 continue
 
             eq_s = [f"{_mgu_show(a)} = {_mgu_show(b)}" for a, b in equations]
