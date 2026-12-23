@@ -793,6 +793,25 @@ def _shortest_witness(fsm, alphabet):
     return None
 
 
+def _near_miss(regex, fsm, max_tries=30):
+    """Change one letter or quantifier of the regex so that it accepts another language."""
+    letters = sorted({c for c in regex if c.isalpha()})
+    spots = [i for i, c in enumerate(regex) if c in "*+?" or c in letters]
+    for _ in range(max_tries):
+        i = random.choice(spots)
+        choices = [c for c in ("*+?" if regex[i] in "*+?" else letters) if c != regex[i]]
+        if not choices:
+            continue
+        other = regex[:i] + random.choice(choices) + regex[i + 1:]
+        try:
+            other_fsm = gparse(other).to_fsm()
+        except Exception:
+            continue
+        if not other_fsm.empty() and not fsm.equivalent(other_fsm):
+            return other, other_fsm
+    return None
+
+
 def _distinct_equivalent_rendering(regex, fsm):
     candidate = str(gparse(regex).reduce())
     if candidate == regex:
@@ -837,6 +856,7 @@ def _sample_regex(G, depth, min_depth, mode="sequential", max_tries=60):
 
 class RegexReasoning(Task):
     summary = "Reason about regular expression equivalence, containment, and witnesses."
+    task_version = 2  # yes/no questions pair a regex with a rewriting of itself or of a near miss
     def __init__(self, config=None):
         super().__init__(config=config or RegexReasoningConfig())
         self.balancing_key_ratio = 0.25
@@ -847,58 +867,52 @@ class RegexReasoning(Task):
         words = [a + b for a in alpha for b in alpha][:6]
         G = regex_grammar(fsm_subset=True, alpha=alpha, words=random.sample(words, min(len(words), 4)))
 
+        qtype = random.choice(["equivalence", "containment", "distinguishing"])
+        if qtype != "distinguishing":
+            return self._yes_no_entry(qtype, G)
+
         pair = _sample_pair(G, cfg.max_depth, cfg.min_depth, cfg.gramforge_algorithm)
         if pair is None:
             return None
         r1, f1, r2, f2 = pair
-
-        qtype = random.choice(["equivalence", "containment", "distinguishing"])
-
-        if qtype == "equivalence":
-            # ~40% "Yes" with distinct, solver-certified representations.
-            if random.random() < 0.4:
-                candidates = [(r1, f1), (r2, f2)]
-                for _ in range(20):
-                    r, f = _sample_regex(G, cfg.max_depth, cfg.min_depth, cfg.gramforge_algorithm)
-                    if f is not None:
-                        candidates.append((r, f))
-                for r, f in candidates:
-                    if r_equiv := _distinct_equivalent_rendering(r, f):
-                        meta = edict(qtype="equivalence", regex_a=r, regex_b=r_equiv)
-                        return Entry(meta, "Yes")
-                return None  # rare (~1 in 600): Task.generate_example redraws instead of failing
-            meta = edict(qtype="equivalence", regex_a=r1, regex_b=r2)
-            return Entry(meta, "No")
-
-        if qtype == "containment":
-            # Force ~50% Yes without exposing A as a literal union arm of B.
-            if random.random() < 0.5:
-                candidates = [(r1, f1, r2), (r2, f2, r1)]
-                for _ in range(20):
-                    r_other, f_other = _sample_regex(G, cfg.max_depth, cfg.min_depth, cfg.gramforge_algorithm)
-                    if f_other is not None:
-                        candidates.append((r1, f1, r_other))
-                for r, f, r_other in candidates:
-                    if r_sup := _reduced_union_superset(r, f, r_other):
-                        meta = edict(qtype="containment", regex_a=r, regex_b=r_sup)
-                        return Entry(meta, "Yes")
-                return None
-            else:
-                is_sub = f1.issubset(f2)
-                if random.random() < 0.5:
-                    meta = edict(qtype="containment", regex_a=r1, regex_b=r2)
-                    return Entry(meta, "Yes" if is_sub else "No")
-                else:
-                    meta = edict(qtype="containment", regex_a=r2, regex_b=r1)
-                    return Entry(meta, "Yes" if f2.issubset(f1) else "No")
-
-        # distinguishing
         sd = f1.symmetric_difference(f2)
         witness = _shortest_witness(sd, alpha)
         if not witness:
             return None
         meta = edict(qtype="distinguishing", regex_a=r1, regex_b=r2)
         return Entry(meta, witness)
+
+    def _yes_no_entry(self, qtype, G):
+        """Pair a regex or its near miss with a rewriting of either one.
+
+        A and B are drawn from the same two regexes whatever the answer, so neither the style
+        of B nor how much it resembles A gives the answer away.
+        """
+        cfg = self.config
+        sample = lambda: _sample_regex(G, cfg.max_depth, cfg.min_depth, cfg.gramforge_algorithm)
+        for _ in range(200):
+            regex, fsm = sample()
+            miss = _near_miss(regex, fsm) if fsm is not None else None
+            if miss is None:
+                continue
+            pair = [(regex, fsm), miss]
+            if qtype == "equivalence":
+                rewritten = [_distinct_equivalent_rendering(r, f) for r, f in pair]
+            else:
+                extra, extra_fsm = sample()
+                if extra_fsm is None:
+                    continue
+                rewritten = [_reduced_union_superset(r, f, extra) for r, f in pair]
+            if None in rewritten:
+                continue
+            if qtype == "containment" and any(
+                f.issubset(gparse(b).to_fsm()) for (_, f), b in zip(pair, reversed(rewritten))
+            ):
+                continue
+            i, same = random.randrange(2), random.random() < 0.5
+            meta = edict(qtype=qtype, regex_a=pair[i][0], regex_b=rewritten[i if same else 1 - i])
+            return Entry(meta, "Yes" if same else "No")
+        raise RuntimeError(f"could not sample a regex {qtype} question")
 
     def render_prompt(self, metadata):
         a, b = metadata["regex_a"], metadata["regex_b"]

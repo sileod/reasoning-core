@@ -61,3 +61,20 @@ def test_distinguishing_answer_is_nonempty(monkeypatch):
     task = RegexReasoning(RegexReasoningConfig(n_alpha=2))
 
     assert task.generate_entry() is None
+
+
+def test_yes_and_no_pairs_are_drawn_alike():
+    regex_module.random.seed(0)
+    task, longer = RegexReasoning(), {"Yes": [], "No": []}
+    while min(map(len, longer.values())) < 80:
+        entry = task.generate_example(max_tokens=0)
+        meta = entry.metadata
+        if meta.qtype == "distinguishing":
+            continue
+        a, b = gparse(meta.regex_a).to_fsm(), gparse(meta.regex_b).to_fsm()
+        true = a.equivalent(b) if meta.qtype == "equivalence" else a.issubset(b)
+        assert entry.answer == ("Yes" if true else "No")
+        if meta.qtype == "containment":  # B was a union, longer than A, only when the answer was Yes
+            longer[entry.answer].append(len(meta.regex_b) > len(meta.regex_a) + 3)
+    rate = {k: sum(v) / len(v) for k, v in longer.items()}
+    assert abs(rate["Yes"] - rate["No"]) < 0.3, rate
