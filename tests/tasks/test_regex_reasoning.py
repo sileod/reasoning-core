@@ -78,3 +78,15 @@ def test_yes_and_no_pairs_are_drawn_alike():
             longer[entry.answer].append(len(meta.regex_b) > len(meta.regex_a) + 3)
     rate = {k: sum(v) / len(v) for k, v in longer.items()}
     assert abs(rate["Yes"] - rate["No"]) < 0.3, rate
+
+
+def test_no_quantifier_with_two_readings():
+    regex_module.random.seed(0)
+    for level in (0, 4):
+        for _ in range(60):
+            meta = RegexReasoning().generate_example(level=level, max_tokens=0).metadata
+            assert "+?" not in meta.regex_a + meta.regex_b
+    regex, fsm = "(a+)?b?", gparse("(a+)?b?").to_fsm()
+    assert all("+?" not in regex_module._near_miss(regex, fsm)[0] for _ in range(50))
+    regex, fsm = "a+b*?", gparse("a+b*?").to_fsm()  # "*" -> "+" would give "b+?"
+    assert all("+?" not in regex_module._near_miss(regex, fsm)[0] for _ in range(50))

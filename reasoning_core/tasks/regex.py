@@ -803,7 +803,7 @@ def _near_miss(regex, fsm, max_tries=30):
         if not choices:
             continue
         other = regex[:i] + random.choice(choices) + regex[i + 1:]
-        if set(filter(str.isalpha, other)) != set(letters):
+        if "+?" in other or set(filter(str.isalpha, other)) != set(letters):
             continue
         try:
             other_fsm = gparse(other).to_fsm()
@@ -848,6 +848,8 @@ def _sample_regex(G, depth, min_depth, mode="sequential", max_tries=60):
         if len(x.leaves) <= 1:
             continue
         r = x @ "re"
+        if "+?" in r:  # lazy "a+" for Python, optional "a+" in formal notation
+            continue
         try:
             f = gparse(r).to_fsm()
             if not f.empty():
@@ -858,7 +860,7 @@ def _sample_regex(G, depth, min_depth, mode="sequential", max_tries=60):
 
 class RegexReasoning(Task):
     summary = "Reason about regular expression equivalence, containment, and witnesses."
-    task_version = 2  # yes/no questions pair a regex with a rewriting of itself or of a near miss
+    task_version = 3  # 2: yes/no questions pair a regex with a rewriting of itself or of a near miss; 3: no `+?`
     def __init__(self, config=None):
         super().__init__(config=config or RegexReasoningConfig())
         self.balancing_key_ratio = 0.25
