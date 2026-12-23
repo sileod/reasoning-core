@@ -36,7 +36,8 @@ SOURCES = {
 # scorers that accept wrong outputs, wrong or non-entailed labels, prompt-oracle mismatches. Then the generators
 # whose gold is one sampled witness among several valid answers: as options, another valid answer would be
 # scored wrong, so a "distractor" could be correct.
-EXCLUDE = {"reasoning_gym": {
+EXCLUDE = {"reasoning_core": {"multistep_evidence_retrieval"},  # about 10% of the rc14 answers are wrong
+           "reasoning_gym": {
     "game_of_life_halting", "intermediate_integration", "boxnet", "tsumego", "mahjong_puzzle", "syllogism",
     "family_relationships", "calendar_arithmetic", "time_intervals", "aiw", "simple_geometry", "rectangle_count",
     "power_function",
