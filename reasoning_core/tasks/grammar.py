@@ -849,6 +849,7 @@ def corrupt_once(g, tokens):
 
 class SyntaxErrorDetection(Task):
     summary = "Locate syntax errors or grammatical perturbations in generated sentences."
+    task_version = 2  # prompt spells out the error format
     def __init__(self, config=None):
         super().__init__(config=config or GrammarConfig())
         self.config.perturbation_rate = 0.0
@@ -897,12 +898,9 @@ class SyntaxErrorDetection(Task):
         raise ValueError("Failed to generate locate-error task")
 
     def render_prompt(self, meta):
-        error_format = "Answer OK, INCOMPLETE, or ERROR token for the first invalid token."
+        error_format = "Answer OK, INCOMPLETE, or ERROR x (x = first invalid token)."
         if len(meta.tokens) != len(set(meta.tokens)):
-            error_format += (
-                " If that token repeats in STRING, append its 1-based occurrence "
-                "as @occurrence."
-            )
+            error_format += " If x repeats in STRING, answer ERROR x@n for its n-th occurrence."
         return (
             f"(START)\n{meta.start}\n\n"
             f"(GRAMMAR)\n{meta.g}\n\n"
