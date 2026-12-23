@@ -920,11 +920,17 @@ def _focused_theory(theory, res, targets, n_distractors):
     )
 
 
+def _max_target_depth(cfg, sign=True):
+    """Negative conclusions often take one more step, an exclusion after the positive chain. Without that
+    step they are rare at high levels and polarity predicts the label."""
+    return min(cfg.max_target_depth, cfg.max_depth) + (not sign)
+
+
 def hard_target(a, deriv, cfg):
     d = deriv[a].depth
     s = len(support_atoms(a, deriv))
     return (
-        cfg.min_target_depth <= d <= min(cfg.max_target_depth, cfg.max_depth)
+        cfg.min_target_depth <= d <= _max_target_depth(cfg, a.sign)
         and s >= cfg.min_target_support_size
         and (cfg.max_target_support_size is None or s <= cfg.max_target_support_size)
     )
@@ -948,7 +954,7 @@ def close_with(theory, extra):
 def choose_example(theory, res, cfg, label_signs=None, label_depths=None):
     label_signs = label_signs or Counter()
     label_depths = label_depths or Counter()
-    target_depths = tuple(range(cfg.min_target_depth, min(cfg.max_target_depth, cfg.max_depth) + 1))
+    target_depths = tuple(range(cfg.min_target_depth, _max_target_depth(cfg, sign=False) + 1))
     derived = [a for a in res.closure if res.derivations[a].depth > 0]
     non_direct = [
         a for a in derived
@@ -1568,7 +1574,7 @@ def generate_case(cfg, allowed_labels=("entailment", "contradiction", "neutral")
         state = {}
     bins = state.setdefault("bins", Counter())
     label_counts = state.setdefault("label_counts", Counter())
-    label_signs = state.setdefault("label_signs", Counter())
+    domain_signs = state.setdefault("domain_signs", defaultdict(Counter))
     label_depths = state.setdefault("label_depths", Counter())
     surface = state.setdefault("surface", Counter())
     allowed_labels = set(allowed_labels)
@@ -1577,6 +1583,7 @@ def generate_case(cfg, allowed_labels=("entailment", "contradiction", "neutral")
         res = chase(theory, max_depth=None)
         if res.inconsistent:
             continue
+        label_signs = domain_signs[theory.domain_pack]
         choice = choose_example(theory, res, cfg, label_signs, label_depths)
         if not choice:
             continue

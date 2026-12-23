@@ -16,6 +16,7 @@ from reasoning_core.tasks.logic_depth import (
     PredSig,
     Rule,
     Theory,
+    MultistepNLI,
     MultistepNLIConfig,
     _binary_query,
     chase,
@@ -223,12 +224,15 @@ def test_multistep_evidence_retrieval_generates():
 
 def test_hypothesis_polarity_does_not_give_the_label_away():
     random.seed(0)
-    task = get_task("multistep_nli")
+    # The domain that leaked most; pooling several hides it.
+    task = MultistepNLI(MultistepNLIConfig(domain_packs=("kinship",)))
     seen = Counter()
-    for _ in range(80):
-        ex = task.generate_example(level=5, max_tokens=0)
-        seen[ex.metadata.hypothesis_sign, ex.answer] += 1
-    assert min(seen[sign, label] for sign in (True, False) for label in ("Yes", "No")) >= 4, seen
+    while sum(seen.values()) < 24:
+        meta = task.generate_example(level=5, max_tokens=0).metadata
+        assert meta.domain_pack == "kinship"
+        if meta.label != "neutral":
+            seen[meta.hypothesis_sign, meta.label] += 1
+    assert min(seen[sign, label] for sign in (True, False) for label in ("entailment", "contradiction")) >= 2, seen
 
 
 def test_a_premise_with_a_stated_contrapositive_is_not_necessary():
