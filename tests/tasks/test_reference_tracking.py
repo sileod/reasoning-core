@@ -51,3 +51,14 @@ def test_long_stories_need_more_than_one_move():
             bulk += [move.rstrip(".").split()[-1] == m.final_placement[m.target] for move in last]
     assert sum(mention) / len(mention) < 0.5
     assert sum(bulk) / len(bulk) < 0.5
+
+
+def test_size_facts_do_not_start_with_the_larger_ball():
+    random.seed(0)
+    task, first = ReferenceTracking(), []
+    while len(first) < 60:
+        m = task.generate_example(level=2, max_tokens=0).metadata
+        if m.family == "logical_winograd":
+            pair = (m.dock.larger, m.dock.smaller)
+            first.append(next(b for x, _, y in m.size_facts for b in (x, y) if b in pair) == m.dock.larger)
+    assert 0.3 < sum(first) / len(first) < 0.7

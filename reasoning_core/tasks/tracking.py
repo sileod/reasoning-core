@@ -265,7 +265,9 @@ class ReferenceTracking(Task):
                 seen.update({(u, rel, v), (v, _INV_REL[rel], u)})
                 added += 1
 
-        return facts
+        # The chain starts at the larger docked ball: in order, the first ball named was always the larger one.
+        random.shuffle(facts)
+        return [f if random.random() < .5 else (f[2], _INV_REL[f[1]], f[0]) for f in facts]
 
     def generate_entry(self) -> Entry:
         c = self.config
