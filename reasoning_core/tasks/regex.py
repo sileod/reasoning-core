@@ -794,7 +794,7 @@ def _shortest_witness(fsm, alphabet):
 
 
 def _near_miss(regex, fsm, max_tries=30):
-    """Change one letter or quantifier of the regex so that it accepts another language."""
+    """Change one letter or quantifier of the regex, keeping its set of letters, so that it accepts another language."""
     letters = sorted({c for c in regex if c.isalpha()})
     spots = [i for i, c in enumerate(regex) if c in "*+?" or c in letters]
     for _ in range(max_tries):
@@ -803,6 +803,8 @@ def _near_miss(regex, fsm, max_tries=30):
         if not choices:
             continue
         other = regex[:i] + random.choice(choices) + regex[i + 1:]
+        if set(filter(str.isalpha, other)) != set(letters):
+            continue
         try:
             other_fsm = gparse(other).to_fsm()
         except Exception:

@@ -1384,7 +1384,8 @@ def _naf_rule_text(rule, pack="surface"):
 def render_naf(theory):
     """Render a NAF theory compactly without changing its logical representation."""
     unary, other = {}, []
-    for atom in theory.facts:
+    # Negated properties come last: "is not a, b and c" could deny all three
+    for atom in sorted(theory.facts, key=lambda atom: not atom.sign):
         if len(atom.args) == 1:
             unary.setdefault(atom.args[0], []).append(_naf_property_text(atom, theory.domain_pack))
         else:

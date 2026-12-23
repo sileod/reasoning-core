@@ -1496,7 +1496,7 @@ def _mgu_close_negative(sol, candidate):
     return False
 
 
-def _mgu_positive_candidate(cfg, rng, equations, sol, allowed_vars, allow_same=True):
+def _mgu_positive_candidate(cfg, rng, equations, sol, allowed_vars):
     funcs, consts = _mgu_all_symbols(equations)
     solved = [(v, _mgu_apply(sol, v)) for v in sorted(sol)
               if v in allowed_vars and _mgu_apply(sol, v) != v]
@@ -1508,10 +1508,7 @@ def _mgu_positive_candidate(cfg, rng, equations, sol, allowed_vars, allow_same=T
         raise RuntimeError("no solved variables")
 
     for _ in range(80):
-        kinds = ['image', 'wrapped', 'masked']
-        if allow_same:
-            kinds.append('same_var')
-        kind = rng.choice(kinds)
+        kind = rng.choice(['image', 'wrapped', 'masked', 'same_var'])
         if kind == 'same_var' and same_pairs:
             v, w, _ = rng.choice(same_pairs)
             cand = (v, w)

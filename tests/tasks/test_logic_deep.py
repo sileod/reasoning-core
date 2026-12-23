@@ -244,6 +244,12 @@ def test_deep_levels_keep_small_theories():
     assert len(labels) == 3
 
 
+def test_negated_properties_come_last():
+    facts = [Atom("approved", ("alice",), False), Atom("bird", ("alice",))]
+    theory = Theory(facts, [], [], {p: PredSig(p, ("person",)) for p in ("approved", "bird")}, {"person": ("alice",)})
+    assert render_naf(theory)[0] == "Alice is a bird and not approved."
+
+
 def test_defeasible_facts_come_in_any_order():
     random.seed(0)
     cfg, firsts = DefeasibleNLIConfig(), Counter()
