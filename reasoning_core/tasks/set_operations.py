@@ -123,7 +123,7 @@ class SetMissingElement(Task):
 
     def score_answer(self, answer, entry):
         try:
-            pred, truth = set(literal_eval(answer)), set(literal_eval(entry['answer']))
+            pred, truth = parse_set_like(answer), parse_set_like(entry['answer'])
             return int(pred == truth) if not truth else intersection_metric(pred, truth)
         except:
             return 0
@@ -195,7 +195,7 @@ def repr_answer(x):
 
 def parse_set_like(x):
     x = x.strip()
-    return set() if x in {"{}", "set()"} else set(literal_eval(x))
+    return set() if x in {"{}", "set()", "∅"} else set(literal_eval(x))
 
 
 @dataclass
