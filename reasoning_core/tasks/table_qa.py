@@ -671,11 +671,21 @@ class TableQA(Task):
             lines = s.strip().splitlines()
             ref_lines = reference.strip().splitlines()
             if len(lines) == len(ref_lines) + 1:
-                # First line might be a header — check if remaining lines match
-                candidate = "\n".join(lines[1:])
-                if candidate.strip():
-                    return candidate
+                # A header has no number and is not a repeated row
+                header = [cell.strip() for cell in lines[0].split(",")]
+                if lines[0].strip() not in ref_lines and not any(map(isnumeric, header)):
+                    return "\n".join(lines[1:])
             return s
+
+        def same_cell(av, ev):
+            try:
+                return abs(float(av) - float(ev)) <= 0.01  # False for NaN
+            except ValueError:
+                clean = lambda v: v.strip().replace("T00:00:00.000", "").replace("T00:00:00", "")
+                return clean(av) == clean(ev)
+
+        def same_row(ar, er):
+            return len(ar) == len(er) and all(map(same_cell, ar, er))
         
         ans = strip_header(ans, entry.answer)
         
@@ -686,18 +696,12 @@ class TableQA(Task):
             a, e = parse(ans), parse(entry.answer)
             
             if len(a) != len(e): return 0.0
-            if "ORDER BY" not in entry.metadata.get("query", "ORDER BY"):
-                a, e = (sorted([cell.strip() for cell in row] for row in rows) for rows in (a, e))
-            for ar, er in zip(a, e):
-                if len(ar) != len(er): return 0.0
-                for av, ev in zip(ar, er):
-                    try:
-                        if abs(float(av) - float(ev)) > 0.01: return 0.0
-                    except:
-                        # Normalize date formats before comparing
-                        av_clean = av.strip().replace("T00:00:00.000", "").replace("T00:00:00", "")
-                        ev_clean = ev.strip().replace("T00:00:00.000", "").replace("T00:00:00", "")
-                        if av_clean != ev_clean: return 0.0
+            if "ORDER BY" in entry.metadata.get("query", "ORDER BY"):
+                return float(all(map(same_row, a, e)))
+            for er in e:  # each expected row takes one row of the reply
+                match = next((i for i, ar in enumerate(a) if same_row(ar, er)), None)
+                if match is None: return 0.0
+                a.pop(match)
             return 1.0
         except:
             return 0.0

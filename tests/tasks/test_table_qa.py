@@ -139,9 +139,13 @@ def test_row_order_counts_only_with_order_by():
     free = entry("SELECT DISTINCT c, v FROM dataframe")
     ordered = entry("SELECT c, v FROM dataframe ORDER BY v ASC")
     assert task.score_answer("b,3\na,1\nb,2", free) == 1
-    assert task.score_answer("b,3\n a,1\n b,2", free) == 1
+    assert task.score_answer("a,1\n b,3\nb,2", free) == 1
+    assert task.score_answer("b,+3\na,1.0\nb,2", free) == 1
     assert task.score_answer("b,3\na,1\nb,1", free) == 0
     assert task.score_answer("b,3\na,1\nb,2", ordered) == 0
+    assert task.score_answer("b,NaN\na,NaN\nb,NaN", free) == 0
+    assert task.score_answer("name,total\na,1\nb,2\nb,3", free) == 1
+    assert task.score_answer("a,1\na,1\nb,2\nb,3", free) == 0  # an extra row is not a header
 
 
 def test_result_does_not_depend_on_table_row_order():
