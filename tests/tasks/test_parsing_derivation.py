@@ -15,8 +15,9 @@ def test_parsing_derivation_soft_score():
     task = ParsingDerivation()
 
     assert task.score_answer("Rules: R0, R1 R2", entry) == 1.0
-    assert 0.0 < task.score_answer("R0 R2", entry) < 1.0
-    assert task.score_answer("R8 R9", entry) == 0.0
+    assert task.score_answer("R0 R2", entry) == 1 / 3
+    assert task.score_answer("R0 R1 R2 R2", entry) == 3 / 4
+    assert task.score_answer("R1 R2 R0", entry) == 0.0
     assert task.score_answer("not R0 R1 R2", entry) == 0.0  # only rule labels count as an answer
 
 

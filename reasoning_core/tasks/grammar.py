@@ -19,7 +19,7 @@ import re
 from collections import Counter, defaultdict
 from gramforge.grammars import simple_english_grammar, arith_grammar, dyck_grammar
 from gramforge import gramforge_to_nltk
-from rapidfuzz.distance import Indel, Levenshtein
+from rapidfuzz.distance import Levenshtein
 from itertools import islice
 from nltk.grammar import CFG, Nonterminal, Production
 
@@ -596,7 +596,7 @@ class ParsingDerivationConfig(GrammarConfig):
 
 class ParsingDerivation(Task):
     summary = "Determine the derivation production rule sequence parsing a given string."
-    task_version = 5  # 3: strings are no longer perturbed (the rate was reset to 0.5 by set_level); 4: replies must be rule labels only; 5: the prompt shows the answer format
+    task_version = 5  # 3: strings are no longer perturbed (the rate was reset to 0.5 by set_level); 4: replies must be rule labels only; 5: the prompt shows the answer format, partial credit stops at the first wrong rule
     def __init__(self, config=None):
         super().__init__(config=config or ParsingDerivationConfig())
 
@@ -631,9 +631,9 @@ class ParsingDerivation(Task):
             return 0.0  # only rule labels: ignoring other words scored "not R0 R2" as R0 R2
         pred = re.findall(r"\bR\d+\b", str(answer))
         gold = entry["answer"].split()
-        valid = set(re.findall(r"\bR\d+\b", entry.metadata["labeled_g"]))
-        format_score = sum(rule in valid for rule in pred) / max(len(pred), len(gold))
-        return .9 * Indel.normalized_similarity(pred, gold) + .1 * format_score
+        # Credit up to the first wrong rule. Edit similarity gave 0.45 to one fixed answer for all problems.
+        right = next((i for i, (p, g) in enumerate(zip(pred, gold)) if p != g), min(len(pred), len(gold)))
+        return right / max(len(pred), len(gold))
 
 
 
