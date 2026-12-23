@@ -63,7 +63,7 @@ ds = load_dataset("reasoning-core/procedural-pile", split="train", streaming=Tru
 print(next(iter(ds))["prompt"])
 ```
 
-The dataset has `train` and `test` splits and needs no configuration name. The default revision is the latest release, rc14. Every release is tagged, so an earlier one stays loadable, for instance `revision="rc13"`. To reproduce the paper, pin its snapshot with `revision="paper-2608.05148"`.
+The dataset has `train` and `test` splits and needs no configuration name. The default revision is the latest release, rc14.1. Every release is tagged, so an earlier one stays loadable, for instance `revision="rc13"`. To reproduce the paper, pin its snapshot with `revision="paper-2608.05148"`.
 
 ## Example
 
