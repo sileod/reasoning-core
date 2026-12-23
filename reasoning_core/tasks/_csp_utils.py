@@ -15,6 +15,7 @@ from functools import lru_cache, reduce
 from math import gcd
 from typing import Any, Mapping, Sequence
 
+import networkx as nx  # not inside split_key: a first import cut by the task timeout leaves it half loaded
 import z3
 
 
@@ -769,7 +770,6 @@ def split_key(family, base, clues, query_type):
             ]
         return [(v, prefix + "member") for v in sorted(formula.variables(), key=_vkey)]
 
-    import networkx as nx
     graph = nx.Graph()
     formulas = list(base) + list(clues)
     variables = sorted(set().union(*(f.variables() for f in formulas)), key=lambda v: v.name)
