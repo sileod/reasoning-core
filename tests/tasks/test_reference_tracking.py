@@ -8,7 +8,8 @@ def test_swap_moves_exchange_single_occupants():
 
     moves, resolved, affected = ReferenceTracking()._do_moves(
         placement, list(placement), ["x1", "x2", "x3"],
-        n_steps=1, bulk_p=0.0, pronoun_p=0.0, swap_p=1.0, followed="b1", carry_p=1.0,
+        n_steps=1, bulk_p=0.0, pronoun_p=0.0, swap_p=1.0, followed="b1",
+        swap_carry_p=1.0, bulk_carry_p=1.0, bulk_to_empty_p=0.0,
     )
 
     assert moves == resolved
@@ -35,15 +36,18 @@ def test_tracking_targets_prefer_affected_balls_but_keep_controls():
         random.setstate(state)
 
 
-def test_long_stories_need_more_than_the_last_mention():
+def test_long_stories_need_more_than_one_move():
     random.seed(0)
-    task, right = ReferenceTracking(), []
-    while len(right) < 150:
+    task, mention, bulk = ReferenceTracking(), [], []
+    while len(mention) < 300:
         m = task.generate_example(level=6, max_tokens=0).metadata
         if m.family == "track":
             box = m.initial_placement[m.target]
             for move in m.resolved_moves:
                 if move.startswith(f"Move {m.target} "):
                     box = move.rstrip(".").split()[-1]
-            right.append(box == m.final_placement[m.target])
-    assert sum(right) / len(right) < 0.4
+            mention.append(box == m.final_placement[m.target])
+            last = [move for move in m.resolved_moves if "all contents" in move][-1:]
+            bulk += [move.rstrip(".").split()[-1] == m.final_placement[m.target] for move in last]
+    assert sum(mention) / len(mention) < 0.5
+    assert sum(bulk) / len(bulk) < 0.5

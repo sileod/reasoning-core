@@ -26,7 +26,11 @@ class ReferenceTrackingConfig(Config):
     pronoun_move_p: float = 0.3
     swap_move_p: float = 0.2
     affected_target_p: float = 0.8
-    carry_p: float = 0.8  # chance that a swap or bulk move takes the followed ball along
+    # Chance that a swap or a bulk move takes the followed ball along. Lower for bulk moves: otherwise the
+    # destination of the last one is usually the answer.
+    swap_carry_p: float = 0.8
+    bulk_carry_p: float = 0.35
+    bulk_to_empty_p: float = 0.7  # keeps the balls spread out: a swap needs boxes with one ball
 
     prefer_indirect_p: float = 0.2  # Bumped to force tracking coupling in Winograd zero-level
     winograd_p: float = 0.35
@@ -43,7 +47,8 @@ class ReferenceTrackingConfig(Config):
         self.chain_len   = sround(self.chain_len + 0.4 * level)
         self.extra_facts = sround(self.extra_facts + 0.5 * level)
 
-        self.bulk_move_p        = min(0.75, self.bulk_move_p + 0.08 * level)
+        self.bulk_move_p        = min(0.75, self.bulk_move_p + 0.03 * level)
+        self.swap_move_p        = min(0.6, self.swap_move_p + 0.06 * level)
         self.pronoun_move_p     = min(0.55, self.pronoun_move_p + 0.04 * level)
         self.prefer_indirect_p  = min(1.0,  self.prefer_indirect_p + 0.2 * level)
         self.winograd_p         = min(0.85, self.winograd_p + 0.04 * level)
@@ -122,7 +127,9 @@ class ReferenceTracking(Task):
         pronoun_p: float,
         swap_p: float,
         followed: str,
-        carry_p: float,
+        swap_carry_p: float,
+        bulk_carry_p: float,
+        bulk_to_empty_p: float,
     ) -> Tuple[List[str], List[str], set[str]]:
         """A named move states where its ball goes, so nothing before it matters for that ball. The
         followed ball is therefore named at most at the start, then carried by swaps and bulk moves."""
@@ -136,7 +143,7 @@ class ReferenceTracking(Task):
             if len(singles) >= 2 and random.random() < swap_p:
                 x, y = random.sample(list(singles), 2)
                 home = placement[followed]
-                if home in singles and home not in (x, y) and random.random() < carry_p:
+                if home in singles and home not in (x, y) and random.random() < swap_carry_p:
                     x = home
                 affected.update((singles[x], singles[y]))
                 placement[singles[x]], placement[singles[y]] = y, x
@@ -150,8 +157,11 @@ class ReferenceTracking(Task):
                 inv = self._box_inv(placement, boxes, balls)
                 nonempty = [x for x, bs in inv.items() if bs]
                 if nonempty:
-                    src = placement[followed] if random.random() < carry_p else random.choice(nonempty)
-                    dst = random.choice([x for x in boxes if x != src])
+                    src = home = placement[followed]
+                    if random.random() >= bulk_carry_p:
+                        src = random.choice([x for x in nonempty if x != home] or nonempty)
+                    empty = [x for x in boxes if not inv[x]] if random.random() < bulk_to_empty_p else []
+                    dst = random.choice(empty or [x for x in boxes if x != src])
                     affected.update(inv[src])
                     for b in balls:
                         if placement[b] == src:
@@ -278,7 +288,8 @@ class ReferenceTracking(Task):
         moves, resolved_moves, affected = self._do_moves(
             placement, balls, boxes,
             int(c.n_steps), float(c.bulk_move_p), float(c.pronoun_move_p),
-            float(c.swap_move_p), followed, float(c.carry_p),
+            float(c.swap_move_p), followed, float(c.swap_carry_p), float(c.bulk_carry_p),
+            float(c.bulk_to_empty_p),
         )
         prefer_indirect = random.random() < float(c.prefer_indirect_p)
         base_payload = {
