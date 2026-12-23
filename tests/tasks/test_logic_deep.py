@@ -21,7 +21,6 @@ from reasoning_core.tasks.logic_depth import (
     MultistepNLIConfig,
     _binary_query,
     _domain_pack,
-    _prompt_size,
     chase,
     choose_naf_example,
     close_with,
@@ -33,6 +32,7 @@ from reasoning_core.tasks.logic_depth import (
     opposite,
     render,
     render_naf,
+    sample_naf_theory,
     rule_text,
     stratify_rules,
     support_sources,
@@ -97,7 +97,7 @@ def test_multistep_neutral_is_a_hard_near_miss_at_level_zero():
         target = case.hyp if case.hyp in completed.derivations else opposite(case.hyp)
         assert target in completed.derivations
         assert hard_target(target, completed.derivations, cfg)
-        assert len(case.lines) == _prompt_size(cfg)
+        assert len(case.lines) == cfg.n_distractors + cfg.min_target_support_size + cfg.max_target_depth
     # The generator balances signs with slack: it only pushes back once one side leads by
     # more than six, and even then it lets one through a fifth of the time. Twelve draws
     # therefore come out even-ish, not even.
@@ -233,6 +233,24 @@ def test_new_defeasible_instances_do_not_tie_the_sign_to_the_label():
         meta = DefeasibleNLI().generate_example(level=3, max_tokens=0).metadata
         seen[meta.hypothesis_sign, meta.label] += 1
     assert min(seen[sign, label] for sign in (True, False) for label in ("entailment", "contradiction")) >= 10, seen
+
+
+def test_deep_levels_keep_small_theories():
+    random.seed(0)
+    cfg = MultistepNLIConfig(domain_packs=("kinship",))
+    cfg.set_level(8)
+    state = {}
+    labels = {generate_case(cfg, (label,), state)[0].label for label in ("entailment", "contradiction", "neutral")}
+    assert len(labels) == 3
+
+
+def test_defeasible_facts_come_in_any_order():
+    random.seed(0)
+    cfg, firsts = DefeasibleNLIConfig(), Counter()
+    for _ in range(100):
+        theory = sample_naf_theory(cfg)
+        firsts[theory.facts[0].pred, theory.facts[1].pred] += 1
+    assert firsts.most_common(1)[0][1] < 30
 
 
 def test_premise_order_and_count_do_not_give_the_label_away():

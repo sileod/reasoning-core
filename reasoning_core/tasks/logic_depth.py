@@ -863,6 +863,7 @@ def sample_naf_theory(cfg):
         fact = _fresh_fact(Theory(facts, rules, [], sigs, ents, pack), used)
         if fact:
             facts.append(fact)
+    random.shuffle(facts)
     theory = Theory(facts, rules[: max(2, min(len(rules), cfg.n_rules + 3))], [], sigs, ents, pack)
     if stratify_rules(theory.rules) is None:
         raise RuntimeError("sampled unstratified NAF theory")
@@ -921,10 +922,11 @@ def _focused_theory(theory, res, targets, n_distractors):
     )
 
 
-def _prompt_size(cfg):
+def _prompt_size(cfg, theory):
     """Statements in a prompt, whatever the proof: proof size plus a fixed number of distractors told the long
-    proofs, mostly of negative conclusions, from the short ones."""
-    return cfg.n_distractors + cfg.min_target_support_size + cfg.max_target_depth
+    proofs, mostly of negative conclusions, from the short ones. A Maybe takes one statement out of the theory."""
+    size = cfg.n_distractors + cfg.min_target_support_size + cfg.max_target_depth
+    return min(size, len(theory.facts) + len(theory.rules) - 1)
 
 
 def _proof_size(target, res):
@@ -1518,7 +1520,7 @@ def reject_shortcut(case):
     return False
 
 
-def _hard_neutral(theory, res, cfg, label_signs):
+def _hard_neutral(theory, res, cfg, label_signs, size):
     targets = [
         atom for atom in res.closure
         if atom not in theory.facts
@@ -1531,7 +1533,7 @@ def _hard_neutral(theory, res, cfg, label_signs):
     random.shuffle(candidates)
     candidates.sort(key=lambda pair: pair[0].sign != wanted_sign)
     for hyp, target in candidates:
-        spare = _prompt_size(cfg) - _proof_size(target, res)
+        spare = size - _proof_size(target, res)
         if spare < 0:
             continue
         focused = _focused_theory(theory, res, [target], spare + 1)
@@ -1559,7 +1561,7 @@ def _hard_neutral(theory, res, cfg, label_signs):
                 and _label_for_atom(chase(known), hyp) == "neutral"
                 and not close_with(known, [hyp]).inconsistent
                 and not close_with(known, [opposite(hyp)]).inconsistent
-                and len(reduced.facts) + len(reduced.rules) == _prompt_size(cfg)
+                and len(reduced.facts) + len(reduced.rules) == size
             ):
                 completed = close_with(reduced, [missing])
                 if target in completed.derivations and hard_target(target, completed.derivations, cfg):
@@ -1581,7 +1583,8 @@ def generate_case(cfg, allowed_labels=("entailment", "contradiction", "neutral")
         res = chase(theory, max_depth=None)
         if res.inconsistent:
             continue
-        label_signs = domain_signs[theory.domain_pack, _prompt_size(cfg)]
+        size = _prompt_size(cfg, theory)
+        label_signs = domain_signs[theory.domain_pack, size]
         choice = choose_example(theory, res, cfg, label_signs, label_depths)
         if not choice:
             continue
@@ -1590,7 +1593,7 @@ def generate_case(cfg, allowed_labels=("entailment", "contradiction", "neutral")
             continue
         neutral_completion = None
         if label == "neutral":
-            hard_neutral = _hard_neutral(theory, res, cfg, label_signs)
+            hard_neutral = _hard_neutral(theory, res, cfg, label_signs, size)
             if hard_neutral is None:
                 continue
             theory, res, hyp, neutral_completion = hard_neutral
@@ -1624,9 +1627,9 @@ def generate_case(cfg, allowed_labels=("entailment", "contradiction", "neutral")
             continue
         focused = (
             theory if target is None else
-            _focused_theory(theory, res, [target], _prompt_size(cfg) - _proof_size(target, res))
+            _focused_theory(theory, res, [target], size - _proof_size(target, res))
         )
-        if len(focused.facts) + len(focused.rules) != _prompt_size(cfg):
+        if len(focused.facts) + len(focused.rules) != size:
             continue
         focused_res = chase(focused, max_depth=None)
         if focused_res.inconsistent or _label_for_atom(focused_res, hyp) != label:
@@ -1665,7 +1668,9 @@ def generate_naf_case(cfg, allowed_labels=("entailment", "contradiction", "neutr
     fewest = min(label_counts[x] for x in allowed_labels)
     label = random.choice([x for x in allowed_labels if label_counts[x] == fewest])
     sign = _rarer_sign(label_signs, label)
-    for _ in range(500):
+    for attempt in range(1500):
+        if attempt >= 500 and attempt % 100 == 0:  # some configs rule out a label or a sign
+            label, sign = random.choice(list(allowed_labels)), random.random() < 0.5
         theory = sample_naf_theory(cfg)
         try:
             res = naf_chase(theory, max_depth=None)
