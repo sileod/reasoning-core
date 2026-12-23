@@ -129,10 +129,9 @@ def test_logic_derivation_registers_generates_and_scores():
     assert score_answer(ex.answer, ex) == 1
     assert ex.prompt.startswith("Premise:\n0: ")
     assert ex.prompt.endswith(
-        "The answer is a shortest derivation of the target, one step per line:\n"
-        "rule ID: input IDs => conclusion   (such as 7: 2 @0 => ...)\n"
-        "Input IDs are premise IDs, or @0, @1, ... for the conclusions of the first, second, ... step.\n"
-        "Word each conclusion like the premises."
+        "Give a shortest derivation, one `rule: inputs => conclusion` line per step.\n"
+        "rule and inputs are premise numbers; an input can also be @k, the conclusion of step k (first step: @0).\n"
+        "Word conclusions like the premises."
     )
 
     spaced = ex.answer.replace(":", " : ").replace("=>", " => ")
@@ -171,6 +170,8 @@ def test_logic_derivation_scores_conclusions_not_step_order():
     entry = Entry({}, gold)
     assert task.score_answer(gold, entry) == 1
     assert task.score_answer("6: 1 => C is not d.\n5: 0 => a is b\n7: @1 @0 => a helps c", entry) == 1
+    labelled = "\n".join(f"@{i}: {line}" for i, line in enumerate(gold.splitlines()))
+    assert task.score_answer(labelled, entry) == 1
     assert task.score_answer("5: 0 => banana\n6: 1 => banana\n7: @0 @1 => banana", entry) == 0
     assert task.score_answer(gold.replace("not ", ""), entry) == 0
     assert task.score_answer("7: @1 @2 => a helps c\n5: 0 => a is b\n6: 1 => c is not d", entry) == 0

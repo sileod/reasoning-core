@@ -255,7 +255,8 @@ def parse_trace(text):
     steps = []
     for line in (line for line in str(text).splitlines() if line.strip()):
         match = re.match(
-            r"^\s*(?:rule\s*:?\s*)?\[?(\d+)\]?\s*:\s*"
+            r"^\s*(?:@?\d+\s*[:.]\s*(?=\d+\s*:))?"  # a line label before the rule
+            r"(?:rule\s*:?\s*)?\[?(\d+)\]?\s*:\s*"
             r"(?:inputs?\s*:?\s*)?(.*?)\s*(?:=>|->|→)\s*(.+?)\s*$",
             line,
             flags=re.IGNORECASE,
@@ -352,10 +353,9 @@ class LogicDerivation(Task):
     def render_prompt(self, meta):
         return (
             f"{render_payload(meta.payload)}\n\n"
-            "The answer is a shortest derivation of the target, one step per line:\n"
-            "rule ID: input IDs => conclusion   (such as 7: 2 @0 => ...)\n"
-            "Input IDs are premise IDs, or @0, @1, ... for the conclusions of the first, second, ... step.\n"
-            "Word each conclusion like the premises."
+            "Give a shortest derivation, one `rule: inputs => conclusion` line per step.\n"
+            "rule and inputs are premise numbers; an input can also be @k, the conclusion of step k (first step: @0).\n"
+            "Word conclusions like the premises."
         )
 
     def score_answer(self, answer, entry):
