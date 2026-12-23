@@ -48,6 +48,8 @@ def test_entailment_compares_token_balanced_premise_sets():
     ("a", "A", 1.0),
     ("**C**", "C", 1.0),
     ("(B).", "B", 1.0),
+    ("C. [r2, r4]", "C", 1.0),
+    ("C. [r2, r4] or A", "C", 0.0),
 ])
 def test_core_select_scores_the_choice_not_a_letter_that_happens_to_appear(
     answer, gold, expected

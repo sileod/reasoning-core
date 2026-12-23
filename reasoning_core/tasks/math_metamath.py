@@ -899,7 +899,7 @@ class MetamathCoreSelect(Task):
     """Select the minimal sufficient displayed rule subset for a Metamath proof."""
 
     summary = "Select the minimal sufficient displayed Metamath rule subset for a generated formal proof obligation."
-    task_version = 1
+    task_version = 2  # the letter may come with its rule list
 
     def __init__(self, config=None, **kwargs):
         super().__init__(config=config or MetamathConfig(), timeout=120, **kwargs)
@@ -1025,7 +1025,7 @@ class MetamathCoreSelect(Task):
         )
 
     def score_answer(self, answer, entry):
-        # The reply must be the letter alone: any search over a longer reply scores
+        # The reply must be the letter, alone or with its rule list: any search over a longer reply scores
         # text that merely mentions the gold letter ("not A", "A or C") as correct.
-        m = re.fullmatch(r"\(?([A-D])\)?\.?", str(answer).strip().strip("`*").strip().upper())
+        m = re.fullmatch(r"\(?([A-D])\)?[.:]?(?:\s*\[[R\d, ]*\])?", str(answer).strip().strip("`*").strip().upper())
         return float(bool(m) and m.group(1) == entry.answer)
