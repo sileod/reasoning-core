@@ -528,9 +528,9 @@ def _render_definition(definition):
 def _plain_math(text):
     """Simple LaTeX and implicit products (the prompt is in LaTeX) as Python arithmetic."""
     text = re.sub(r"\\[()\[\],]|\\left|\\right|\$", " ", str(text))
+    text = re.sub(r"\^\s*\{(\d+)\}", r"^\1", text)
     text = re.sub(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"((\1)/(\2))", text)
     text = re.sub(r"\\cdot|\\times", "*", text)
-    text = re.sub(r"\^\s*\{(\d+)\}", r"^\1", text)
     return re.sub(r"(?<=[\dx)])\s*(?=[x(])", "*", text).replace("^", "**").strip()
 
 

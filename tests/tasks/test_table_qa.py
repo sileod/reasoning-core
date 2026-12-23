@@ -1,3 +1,4 @@
+import random
 from collections import Counter
 from datetime import date
 
@@ -138,11 +139,14 @@ def test_row_order_counts_only_with_order_by():
     free = entry("SELECT DISTINCT c, v FROM dataframe")
     ordered = entry("SELECT c, v FROM dataframe ORDER BY v ASC")
     assert task.score_answer("b,3\na,1\nb,2", free) == 1
+    assert task.score_answer("b,3\n a,1\n b,2", free) == 1
     assert task.score_answer("b,3\na,1\nb,1", free) == 0
     assert task.score_answer("b,3\na,1\nb,2", ordered) == 0
 
 
 def test_result_does_not_depend_on_table_row_order():
+    random.seed(0)
+    np.random.seed(0)
     conn = duckdb.connect()
     config = TableQAConfig(complexity=8.0)
     for _ in range(30):

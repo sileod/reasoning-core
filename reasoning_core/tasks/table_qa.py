@@ -548,7 +548,7 @@ def has_visible_ties(conn, plan, n_columns):
     return not broken[0].equals(broken[1])
 
 
-def sample_query(conn, config, max_tries=80):
+def sample_query(conn, config, max_tries=400):
     for _ in range(max_tries):
         plan = sample_query_plan(config)
         schema = schema_for_plan(plan, config)
@@ -687,7 +687,7 @@ class TableQA(Task):
             
             if len(a) != len(e): return 0.0
             if "ORDER BY" not in entry.metadata.get("query", "ORDER BY"):
-                a, e = sorted(a), sorted(e)
+                a, e = (sorted([cell.strip() for cell in row] for row in rows) for rows in (a, e))
             for ar, er in zip(a, e):
                 if len(ar) != len(er): return 0.0
                 for av, ev in zip(ar, er):
