@@ -150,7 +150,7 @@ def test_defeasible_nli_uses_compact_natural_language():
 
     task = DefeasibleNLI()
     prompt = task.render_prompt(edict(payload={"facts": facts, "rules": rules, "hypothesis": "Alice is approved."}))
-    assert "An `unless` condition must be shown to block its rule" in prompt
+    assert "An `unless` condition only blocks its rule, and only if it is shown." in prompt
     assert "it cannot be shown that" not in prompt
 
 
@@ -559,3 +559,14 @@ def test_spatial_acyclic_left_of_chain_remains_consistent():
     res = chase(theory, max_depth=None)
     assert not res.inconsistent
     assert Atom("left_of", ("a", "c")) in res.closure
+
+
+def test_a_rule_applied_to_one_entity_twice_is_noticed():
+    """"One person advises a second person and the second trusts a third": the third may be the first, or not."""
+    from reasoning_core.tasks import logic_depth as L
+    x, y, z = "?x", "?y", "?z"
+    rule = L.Rule((L.Atom("advises", (x, y)), L.Atom("trusts", (y, z))), L.Atom("helps", (x, z)), shape="composition")
+    for third, twice in (("bruno", True), ("clara", False)):
+        theory = L.Theory([L.Atom("advises", ("bruno", "david")), L.Atom("trusts", ("david", third))], [rule], [], {},
+                          {"person": ["bruno", "clara", "david"]}, "surface")
+        assert L._needs_one_entity_twice(theory, L.chase(theory)) is twice

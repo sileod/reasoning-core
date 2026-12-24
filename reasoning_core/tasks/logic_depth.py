@@ -204,7 +204,7 @@ def _match(pattern, fact, env):
     return env
 
 
-def _rule_instances(rule, closure):
+def _rule_instances(rule, closure, distinct=False):
     index = defaultdict(list)
     for fact in closure:
         index[(fact.pred, fact.sign)].append(fact)
@@ -214,6 +214,8 @@ def _rule_instances(rule, closure):
 
     def rec(i, env, parents):
         if i == len(atoms):
+            if distinct and len(set(env.values())) < len(env):
+                return
             for chk in checks:
                 if chk[0] == "!=" and env.get(chk[1]) == env.get(chk[2]):
                     return
@@ -355,7 +357,8 @@ def stratify_rules(rules):
     return strata
 
 
-def chase(theory, max_depth=None):
+def chase(theory, max_depth=None, distinct=False):
+    """Forward closure; with `distinct`, a rule only applies to different entities."""
     closure = set(theory.facts)
     deriv = {a: Derivation(a, 0, None, ()) for a in closure}
 
@@ -376,7 +379,7 @@ def chase(theory, max_depth=None):
     while changed:
         changed = False
         for rule in theory.rules:
-            for head, parents in _rule_instances(rule, closure):
+            for head, parents in _rule_instances(rule, closure, distinct):
                 depth = 1 + max(deriv[p].depth for p in parents) if parents else 1
                 if max_depth is not None and depth > max_depth:
                     continue
@@ -388,6 +391,13 @@ def chase(theory, max_depth=None):
         if denial_hit():
             return ChaseResult(closure, deriv, True)
     return ChaseResult(closure, deriv, False)
+
+
+def _needs_one_entity_twice(theory, res):
+    """Does a derived fact, or its depth, need a rule applied to one entity twice? "One person helps a second
+    person and the second a third person" suggests three people, so such a theory has two readings."""
+    depths = lambda r: {atom: d.depth for atom, d in r.derivations.items()}
+    return depths(chase(theory, distinct=True)) != depths(res)
 
 
 def naf_chase(theory, max_depth=None):
@@ -1637,7 +1647,8 @@ def generate_case(cfg, allowed_labels=("entailment", "contradiction", "neutral")
         if len(focused.facts) + len(focused.rules) != size:
             continue
         focused_res = chase(focused, max_depth=None)
-        if focused_res.inconsistent or _label_for_atom(focused_res, hyp) != label:
+        if (focused_res.inconsistent or _label_for_atom(focused_res, hyp) != label
+                or _needs_one_entity_twice(focused, focused_res)):
             continue
         theory, res = focused, focused_res
         lines, source, surf = render(theory)
@@ -2275,6 +2286,8 @@ class LogicQA(Task):
                 lines, source, _ = render(theory)
                 if any(not _entails(theory, res, atom) for atom in query.atoms):
                     continue
+            if _needs_one_entity_twice(theory, res):
+                continue
             meta = edict(
                 premise=lines,
                 question=query.question,
