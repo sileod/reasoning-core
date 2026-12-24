@@ -151,7 +151,7 @@ class BaseGraphTask:
 
 class GraphPathfinding(BaseGraphTask, Task):
     summary = "Find the shortest path or cost in weighted and unweighted directed graphs."
-    task_version = 2  # 0.9 for an optimal path that breaks the stated tie rule
+    task_version = 3  # ties are by node number, not by text
     def _add_weights(self, G, weighted):
         for u, v in G.edges:
             G.edges[u, v]["weight"] = (
@@ -276,7 +276,7 @@ class GraphPathfinding(BaseGraphTask, Task):
         answer_format = "Return space-separated nodes"
         if m.get("mention_no_path", True):
             answer_format += ", or `None` if no path exists"
-        tie_rule = "Break ties lexicographically. " if m.get("mention_ties", True) else ""
+        tie_rule = "Break ties by the smallest next node. " if m.get("mention_ties", True) else ""
         return (
             f"Find the {objective} directed path from node {m['start_node']} "
             f"to node {m['end_node']}. {tie_rule}"
@@ -324,7 +324,7 @@ class GraphPathfinding(BaseGraphTask, Task):
             if cost < target:
                 return 0.0
             if cost == target and meta.get("mention_ties", True) and pred != list(map(th, map(int, entry["answer"].split()))):
-                return 0.9  # an optimal path, but not the lexicographically first one the prompt asks for
+                return 0.9  # an optimal path, but not the one the prompt asks for
             return target / cost
 
 

@@ -297,7 +297,7 @@ def same_trace(answer, gold):
 
 class LogicDerivation(Task):
     summary = "Produce a canonical forward proof trace for a logical target."
-    task_version = 3  # any shortest proof is accepted
+    task_version = 4  # rule wording of logic_depth
 
     def __init__(self, config=None):
         super().__init__(config=config or MultistepNLIConfig())

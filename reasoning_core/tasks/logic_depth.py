@@ -1207,13 +1207,13 @@ def rule_text(rule, rid=None, pack="surface"):
             h = ("not " if not rule.head.sign else "") + tag_word(rule.head.pred)
             templates += [
                 f"Anyone who is {a} tagged is {h} tagged.",
-                f"Every {a}-tagged person is {h} tagged.",
+                f"Any {a}-tagged person is {h} tagged.",
                 f"If a person is {a} tagged, then that person is {h} tagged.",
             ]
         else:
             a = ("not " if not atoms[0].sign else "") + pred_words(atoms[0].pred)
             h = ("not " if not rule.head.sign else "") + pred_words(rule.head.pred)
-            templates += [f"All things that are {a} are {h}.", f"Every {a} entity is {h}.", f"Being {a} implies being {h}."]
+            templates += [f"If something is {a}, it is {h}.", f"Any {a} entity is {h}.", f"Being {a} implies being {h}."]
     elif len(atoms) == 2 and all(len(a.args) == 1 and a.args == ("?x",) for a in atoms) and rule.head.args == ("?x",):
         a = tag_word(atoms[0].pred) if symbolic else pred_words(atoms[0].pred)
         b = tag_word(atoms[1].pred) if symbolic else pred_words(atoms[1].pred)
@@ -1221,7 +1221,7 @@ def rule_text(rule, rid=None, pack="surface"):
         tagged = " tagged" if symbolic else ""
         templates += [
             f"Anyone who is {a}{tagged} and {b}{tagged} is {h}{tagged}.",
-            f"Every {a}-tagged person who is {b}{tagged} is {h}{tagged}." if symbolic else f"Every {a} entity that is also {b} is {h}.",
+            f"Any {a}-tagged person who is {b}{tagged} is {h}{tagged}." if symbolic else f"Any {a} entity that is also {b} is {h}.",
             f"If a person is {a}{tagged} and {b}{tagged}, then that person is {h}{tagged}.",
         ]
     elif len(atoms) == 2 and len(atoms[0].args) == 2 and atoms[1].args == ("?y",) and rule.head.args == ("?x",):
@@ -1244,7 +1244,7 @@ def rule_text(rule, rid=None, pack="surface"):
         templates += [
             f"Anyone {r} from a {a}{tagged} person is {h}{tagged}." if symbolic else f"If {rel}, then that other person is {h}.",
             f"If a {a}{tagged} person is {r} to someone, then that other person is {h}{tagged}." if symbolic else f"When {rel}, that other person is {h}.",
-            f"People reached by a {r} relation from a {a}{tagged} person are {h}{tagged}." if symbolic else f"People reached when {rel} are {h}.",
+            f"People reached by a {r} relation from a {a}{tagged} person are {h}{tagged}." if symbolic else f"Whenever {rel}, that other person is {h}.",
         ]
     elif len(atoms) == 2 and all(len(a.args) == 2 for a in atoms) and rule.head.args == ("?x", "?z") and rule.head.sign:
         r = rel_word(atoms[0].pred) if symbolic else pred_words(atoms[0].pred)
@@ -1269,7 +1269,11 @@ def rule_text(rule, rid=None, pack="surface"):
         ]
     if rid is None:
         rid = random.randrange(len(templates))
-    return templates[rid % len(templates)], (rule.shape, rid % len(templates), "if" if rid % 3 == 0 else "whenever", "normal")
+    text = re.sub(r"\ba (?=[aeiou])", "an ", templates[rid % len(templates)])
+    if pack == "spatial":  # its entities are boxes and lamps
+        for person, thing in (("person", "thing"), ("omeone", "omething"), ("nyone who", "nything that")):
+            text = text.replace(person, thing)
+    return text, (rule.shape, rid % len(templates), "if" if rid % 3 == 0 else "whenever", "normal")
 
 
 def _naf_predicate_text(pred, pack="surface"):
@@ -2079,7 +2083,7 @@ def make_direct_abduction_case(cfg):
 
 class MultistepNLI(Task):
     summary = "Multi-hop natural language inference over chained logic facts and rules."
-    task_version = 3
+    task_version = 4  # no "all ... are not", things are not called persons
     def __init__(self, config=None):
         super().__init__(config=config or MultistepNLIConfig())
         self.balancing_key_ratio = 1 / 3
@@ -2116,7 +2120,7 @@ class MultistepNLI(Task):
 
 class DefeasibleNLI(Task):
     summary = "NLI using defeasible logic rules and negation as failure."
-    task_version = 2  # the sign of the hypothesis no longer depends on the label
+    task_version = 3  # an exception blocks its rule and says nothing else
 
     def __init__(self, config=None):
         super().__init__(config=config or DefeasibleNLIConfig())
@@ -2139,7 +2143,7 @@ class DefeasibleNLI(Task):
 
     def render_prompt(self, meta):
         return (
-            "An `unless` condition must be shown to block its rule.\n\n"
+            "An `unless` condition only blocks its rule, and only if it is shown.\n\n"
             f"{render_payload(meta.payload)}\n\n"
             "Is the hypothesis true? Answer Yes, No, or Maybe."
         )
@@ -2166,7 +2170,7 @@ def _canonical_premise_order(meta):
 
 class MultistepEvidenceRetrieval(Task):
     summary = "Retrieve the specific premise indexes required to prove a logical hypothesis."
-    task_version = 4
+    task_version = 5  # no "all ... are not", things are not called persons
     def __init__(self, config=None):
         super().__init__(config=config or MultistepNLIConfig())
         self._case_state = {}
@@ -2207,7 +2211,7 @@ class MultistepEvidenceRetrieval(Task):
 
 class MultistepAbduction(Task):
     summary = "Find the missing facts from candidates to satisfy a target hypothesis."
-    task_version = 2  # unambiguous rule wording
+    task_version = 3  # no "all ... are not", things are not called persons
     def __init__(self, config=None):
         super().__init__(config=config or MultistepAbductionConfig())
         self._case_state = {}
@@ -2248,7 +2252,7 @@ class MultistepAbduction(Task):
 
 class LogicQA(Task):
     summary = "Answer multi-step logical reasoning queries over rule-based theories."
-    task_version = 3
+    task_version = 4  # no "all ... are not", things are not called persons
     def __init__(self, config=None):
         super().__init__(config=config or LogicQAConfig())
         self.balancing_key_ratio = 1 / 3

@@ -61,7 +61,7 @@ def test_pathfinding_keeps_no_path_instruction_for_negative_cases():
         "payload": {"graph": "Directed Edges:"},
     })
 
-    assert "Break ties lexicographically." in prompt
+    assert "Break ties by the smallest next node." in prompt
     assert "`None` if no path exists" in prompt
 
 

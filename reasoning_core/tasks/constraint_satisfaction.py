@@ -59,6 +59,7 @@ CSPConfig = ConstraintSatisfactionConfig
 
 class ConstraintSatisfaction(Task):
     summary = "Solve query-aware assignment, graph, scheduling, grid, set, and numeric CSPs."
+    task_version = 2  # schedules say what a variable is
     config_cls = ConstraintSatisfactionConfig
 
     def __init__(self, config=None):

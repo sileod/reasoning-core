@@ -1426,7 +1426,7 @@ class SchedulingFamily:
     def renderer(self, w): return SymbolicRenderer()
     def answer(self, w, q): return str(q.answer)
     def invariant(self, w):
-        return "Integer starts; tasks finish by the horizon and share one non-overlapping resource."
+        return "Variables are integer start times; tasks finish by the horizon and share one non-overlapping resource."
     def domains_text(self, w):
         return "Horizon: 0..{}\nDurations: {}.".format(
             w.data["horizon"], ", ".join(f"{name}={duration}" for name,duration in w.data["durations"].items())

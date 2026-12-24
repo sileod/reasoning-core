@@ -453,7 +453,7 @@ Find the missing facts from candidates to satisfy a target hypothesis.
 Premise:
 [0] alice is trusted.
 [1] alice is verified.
-[2] All things that are trusted are approved.
+[2] If something is trusted, it is approved.
 [3] Being approved implies being not careful.
 
 Hypothesis:
@@ -809,7 +809,7 @@ Find the shortest path or cost in weighted and unweighted directed graphs.
 
 **Prompt:**
 ```
-Find the shortest directed path from node 0 to node 1. Break ties lexicographically. Return space-separated nodes.
+Find the shortest directed path from node 0 to node 1. Break ties by the smallest next node. Return space-separated nodes.
 
 Graph:
 0: 0->4 0->5; 1: 1->0 1->2; 2: 2->0 2->1 2->3; 3: 3->2; 4: 4->1 4->2 4->3 4->5; 5: 5->1 5->3 5->4
