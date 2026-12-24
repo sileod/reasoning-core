@@ -88,3 +88,19 @@ def test_pathfinding_tie_break_costs_a_little():
     assert task.score_answer("0 1 3", Entry(meta, "0 1 3")) == 1
     assert task.score_answer("0 2 3", Entry(meta, "0 1 3")) == 0.9
     assert task.score_answer("0 2 3", Entry({**meta, "mention_ties": False}, "0 1 3")) == 1
+
+
+def test_path_ties_go_to_the_smallest_next_node_not_to_text_order():
+    task, text_order_differs = GraphPathfinding(), 0
+    task.config.set_level(3)
+    for _ in range(150):
+        entry = task.generate_example()
+        if "Break ties" not in entry.prompt or entry.answer == "None":
+            continue
+        meta, graph = entry.metadata, nx.DiGraph()
+        graph.add_weighted_edges_from(meta["edges"])
+        paths = list(nx.all_shortest_paths(graph, meta["start_node"], meta["end_node"],
+                                           weight="weight" if meta["weighted"] else None))
+        assert entry.answer == " ".join(map(str, min(paths)))
+        text_order_differs += entry.answer != min(" ".join(map(str, path)) for path in paths)
+    assert text_order_differs  # 10 comes before 8 as text: such cases must be covered

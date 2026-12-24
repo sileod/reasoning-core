@@ -1,3 +1,5 @@
+import re
+
 import random
 
 from reasoning_core import list_tasks
@@ -94,3 +96,20 @@ def test_string_transduction_respects_max_noop_rate(monkeypatch):
     assert entry.metadata.ops == ["caesar shift by 1"]
     assert entry.metadata.noop_rate == 0.0
     assert entry.answer == "bcbc"
+
+
+def test_edits_apply_in_order_and_from_index_zero():
+    task = StringTransduction(StringTransductionConfig(edit_rate=1.0))
+    for _ in range(50):
+        prompt, answer = (lambda e: (e.prompt, e.answer))(task.generate_example(max_tokens=0))
+        assert "Edits in order, 0-indexed:" in prompt
+        chars = list(re.search(r"String: (.*)", prompt)[1])
+        for line in re.findall(r"^- (.*)", prompt, re.M):
+            i = int(re.search(r"index (\d+)", line)[1])
+            if line.startswith("insert"):
+                chars.insert(i, line.split()[1])
+            elif line.startswith("delete"):
+                del chars[i]
+            else:
+                chars[i] = line.split()[-1]
+        assert "".join(chars) == answer

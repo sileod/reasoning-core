@@ -570,3 +570,35 @@ def test_a_rule_applied_to_one_entity_twice_is_noticed():
         theory = L.Theory([L.Atom("advises", ("bruno", "david")), L.Atom("trusts", ("david", third))], [rule], [], {},
                           {"person": ["bruno", "clara", "david"]}, "surface")
         assert L._needs_one_entity_twice(theory, L.chase(theory)) is twice
+
+
+def _every_rule_text():
+    """(pack, text) of every template of every rule shape, with each sign the generators use."""
+    from reasoning_core.tasks.logic_depth import Atom, Rule, rule_text
+    x, y, z = "?x", "?y", "?z"
+    words = {"surface": ("active", "eligible", "trusted", "advises", "helps", "trusts"),
+             "abstract": ("p0", "p1", "p4", "r0", "r1", "r2"),
+             "spatial": ("active", "fixed", "marked", "above", "inside", "left_of"),
+             "kinship": ("adult", "kind", "trusted", "ancestor", "parent", "aunt_or_uncle")}
+    for pack, (p, q, s, r, t, u) in words.items():
+        for sign in (True, False):
+            rules = [Rule((Atom(p, (x,)),), Atom(q, (x,), sign)),
+                     Rule((Atom(p, (x,)), Atom(q, (x,))), Atom(s, (x,), sign)),
+                     Rule((Atom(r, (x, y)), Atom(p, (y,))), Atom(q, (x,), sign)),
+                     Rule((Atom(r, (x, y)), Atom(p, (x,))), Atom(q, (y,), sign)),
+                     Rule((Atom(r, (x, y)),), Atom(t, (y, x), sign)),
+                     Rule((Atom(r, (x, y), False),), Atom(t, (y, x), False)),
+                     Rule((Atom(r, (x, y)), Atom(t, (y, z))), Atom(u, (x, z), sign))]
+            for rule in rules:
+                for rid in range(12):  # more than the templates of any shape
+                    yield pack, rule_text(rule, rid, pack)[0]
+
+
+def test_rule_wording_has_one_reading_and_stays_short():
+    texts = set(_every_rule_text())
+    assert len(texts) > 200
+    for pack, text in texts:
+        assert not re.search(r"\b(all|every)\b[^,.]*\bnot\b", text, re.I), text  # "all p are not q": none, or not all?
+        assert not re.search(r"\ba [aeiou]", text), text
+        assert pack != "spatial" or not re.search(r"person|people|someone|anyone", text, re.I), text
+        assert len(text.split()) <= 33, text
