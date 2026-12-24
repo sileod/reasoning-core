@@ -29,7 +29,7 @@ def test_string_transduction_edit_mode():
     problem = task.generate_example(max_tokens=0)
     assert problem.metadata.mode == "edit"
     assert problem.metadata.edits
-    assert "indices are 0-based" in problem.prompt
+    assert "0-indexed" in problem.prompt
 
 
 def test_string_transduction_excludes_spaces_when_requested(monkeypatch):

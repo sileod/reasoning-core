@@ -150,7 +150,7 @@ def test_defeasible_nli_uses_compact_natural_language():
 
     task = DefeasibleNLI()
     prompt = task.render_prompt(edict(payload={"facts": facts, "rules": rules, "hypothesis": "Alice is approved."}))
-    assert "An `unless` condition only blocks its rule, and only if it is shown." in prompt
+    assert "`unless` only blocks its rule, and only if shown." in prompt
     assert "it cannot be shown that" not in prompt
 
 

@@ -217,7 +217,7 @@ class StringTransduction(Task):
             lines = []
             for op, i, x in m.edits:
                 lines.append(f"- insert {x} at index {i}" if op == "insert" else f"- delete at index {i}" if op == "delete" else f"- replace index {i} with {x}")
-            prompt = f"String: {m.source}\nEdits, in order (indices are 0-based):\n" + "\n".join(lines)
+            prompt = f"String: {m.source}\nEdits in order, 0-indexed:\n" + "\n".join(lines)
         else:
             prompt = f"String: {m.source}\nOperations:\n" + "\n".join(f"- {x}" for x in m.ops)
         prompt += "\nAnswer with the final string, excluding spaces." if m.exclude_spaces else "\nAnswer with the final string."

@@ -2154,7 +2154,7 @@ class DefeasibleNLI(Task):
 
     def render_prompt(self, meta):
         return (
-            "An `unless` condition only blocks its rule, and only if it is shown.\n\n"
+            "`unless` only blocks its rule, and only if shown.\n\n"
             f"{render_payload(meta.payload)}\n\n"
             "Is the hypothesis true? Answer Yes, No, or Maybe."
         )

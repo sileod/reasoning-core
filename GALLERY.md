@@ -382,7 +382,7 @@ NLI using defeasible logic rules and negation as failure.
 
 **Prompt:**
 ```
-An `unless` condition only blocks its rule, and only if it is shown.
+`unless` only blocks its rule, and only if shown.
 
 Facts:
 Clara is trained and a bird.
