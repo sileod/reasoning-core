@@ -109,3 +109,52 @@ def test_scoring_accepts_equivalent_rhs_and_optional_equation_prefix():
         "metadata": {"degree of recursion": 0, "canonical max cost": 7},
     })()
     assert task.score_answer("-486n", coefficient_entry) == 1.0
+
+
+def test_scoring_rejects_code_execution_payloads(tmp_path):
+    task = SequentialInduction(SequenceConfig(recurrence_depth=1, canonical_max_cost=7))
+    entry = type("Entry", (), {
+        "answer": "U[n - 1] + 1",
+        "metadata": {"degree of recursion": 1, "canonical max cost": 7},
+    })()
+    marker = tmp_path / "pwned"
+
+    payloads = [
+        f"__import__('os').system('touch {marker}')",
+        f"__import__('pathlib').Path('{marker}').touch()",
+        "open('/tmp/pwned', 'w').write('x')",
+        "exec('import os')",
+        "().__class__.__bases__[0].__subclasses__()",
+        "lambda: 1",
+        "n if n else 1",
+        "U[n - 1] + 1; import os",
+    ]
+    for payload in payloads:
+        assert task.score_answer(payload, entry) == 0.0, payload
+    assert not marker.exists()
+
+    assert task.score_answer("U[n - 1] + 1", entry) == 1.0
+    assert task.score_answer("U[n] = U[n - 1] + 1", entry) == 1.0
+    assert task.score_answer("1 + U[n-1]", entry) == 1.0
+
+
+def test_verify_rejects_code_execution_payloads(tmp_path):
+    task = SequentialInduction(SequenceConfig(recurrence_depth=1, canonical_max_cost=7))
+    marker = tmp_path / "pwned"
+    gold = "U[n - 1] + 1"
+
+    payloads = [
+        f"__import__('os').system('touch {marker}')",
+        f"__import__('pathlib').Path('{marker}').touch()",
+        "open('/tmp/pwned', 'w').write('x')",
+        "exec('import os')",
+        "().__class__.__bases__[0].__subclasses__()",
+        "lambda: 1",
+        "n if n else 1",
+    ]
+    for payload in payloads:
+        assert task.verify(payload, gold) is False, payload
+    assert not marker.exists()
+
+    assert task.verify("U[n - 1] + 1", gold) is True
+    assert task.verify("1 + U[n-1]", gold) is True
