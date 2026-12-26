@@ -11,11 +11,12 @@ from dataclasses import dataclass
 
 import sympy as sp
 from sympy.parsing.sympy_parser import (
-    convert_xor, implicit_multiplication_application, parse_expr, standard_transformations,
+    convert_xor, implicit_multiplication_application, standard_transformations,
 )
 
 from reasoning_core.runtime import TimeoutException, timeout_retry
 from reasoning_core.template import Config, DevTask, Entry, stochastic_rounding
+from reasoning_core.utils.safe_parse import safe_parse_expr
 
 x, y, n, k = sp.symbols("x y n k")
 _UNARY = [sp.exp, sp.log, sp.sqrt, sp.sin, sp.cos, sp.tan, sp.atan]
@@ -59,7 +60,7 @@ def parse(text, var=x):
     if len(text) > 600 or not _SAFE.match(text) or "__" in text or words - set(_FUNCS) - {var.name, "C"}:
         return None
     try:
-        return parse_expr(text, local_dict={**_FUNCS, var.name: var, "C": sp.Integer(0)}, transformations=_TRANSFORMS)
+        return safe_parse_expr(text, {**_FUNCS, var.name: var, "C": sp.Integer(0)}, transformations=_TRANSFORMS)
     except Exception:
         return None
 
@@ -239,7 +240,7 @@ def _parse_poly(text, var_pool):
     if len(text) > 600 or not _SAFE.match(text) or set(re.findall(r"[A-Za-z_]\w*", text)) - set(names):
         return None
     try:
-        return parse_expr(text, local_dict=names, transformations=_TRANSFORMS, evaluate=False)
+        return safe_parse_expr(text, names, transformations=_TRANSFORMS, evaluate=False)
     except Exception:
         return None
 
@@ -484,7 +485,7 @@ def _parse_with_c(text, consts=(None,)):
     if len(text) > 600 or not _SAFE.match(text) or "__" in text or words - set(_FUNCS) - {"x"} - set(names):
         return None
     try:
-        return parse_expr(text, local_dict={**_FUNCS, "x": x, **names}, transformations=_TRANSFORMS)
+        return safe_parse_expr(text, {**_FUNCS, "x": x, **names}, transformations=_TRANSFORMS)
     except Exception:
         return None
 

@@ -1,3 +1,4 @@
+import ast
 import random
 from dataclasses import dataclass
 
@@ -23,7 +24,7 @@ class TupleGeneratingDependencyChaseConfig(Config):
 
 
 def _parse_answer(answer):
-    return sorted(eval(answer))
+    return sorted(ast.literal_eval(answer))
 
 
 class TupleGeneratingDependencyChase(Task):
@@ -166,11 +167,10 @@ class TupleGeneratingDependencyChase(Task):
         def norm(data):
             return sorted(tuple(int(x) for x in t) for t in data)
         try:
-            user = _parse_answer(answer)
-            gold = entry.metadata["derived"]
+            user = norm(_parse_answer(answer))
         except Exception:
             return 0.0
-        return 1.0 if norm(user) == norm(gold) else 0.0
+        return 1.0 if user == norm(entry.metadata["derived"]) else 0.0
 
 
 TASK_META = {'parent_source_id': None,

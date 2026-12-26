@@ -4,9 +4,10 @@ import re
 from dataclasses import dataclass
 
 import sympy as sp
-from sympy.parsing.sympy_parser import parse_expr, standard_transformations
+from sympy.parsing.sympy_parser import standard_transformations
 
 from reasoning_core.template import Config, Entry, Task
+from reasoning_core.utils.safe_parse import safe_parse_expr
 
 TASK_META = {'parent_source_id': None,
  'idea': 'differential_form_pullback (variant 1 of 3)',
@@ -176,7 +177,7 @@ def _parse_answer(s, target_names):
     numeric = WEDGE_RE.sub(repl, s)
     numeric = numeric.replace("+-", "-").replace("-+", "-").replace("++", "+").replace("--", "+")
     try:
-        e = parse_expr(numeric, transformations=_TRANSFORMS)
+        e = safe_parse_expr(numeric, transformations=_TRANSFORMS)
     except Exception:
         return None
     if e == 0:

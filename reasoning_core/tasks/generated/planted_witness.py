@@ -18,7 +18,7 @@ import sympy as sp
 from reasoning_core.runtime import timeout_retry
 from reasoning_core.template import Config, Entry, Task, stochastic_rounding
 from reasoning_core.tasks.dev.math_inverse import normalize, random_expr, show, _num, _close, _SAFE, _FUNCS, _TRANSFORMS
-from sympy.parsing.sympy_parser import parse_expr
+from reasoning_core.utils.safe_parse import safe_parse_expr
 
 x, n = sp.symbols("x n")
 VAR = {"function": x, "polynomial": x, "sequence": n, "number": None}
@@ -407,7 +407,7 @@ def _parse_value(text, kind):
     if len(text) > 400 or not _SAFE.match(text) or "__" in text or set(re.findall(r"[A-Za-z_]\w*", text)) - allowed:
         return None
     try:
-        e = parse_expr(text, local_dict={**_FUNCS, **({v.name: v} if v is not None else {})}, transformations=_TRANSFORMS)
+        e = safe_parse_expr(text, {**_FUNCS, **({v.name: v} if v is not None else {})}, transformations=_TRANSFORMS)
     except Exception:
         return None
     if kind == "polynomial" and not (e.is_polynomial(v) and all(c.is_integer for c in sp.Poly(e, v).coeffs())):

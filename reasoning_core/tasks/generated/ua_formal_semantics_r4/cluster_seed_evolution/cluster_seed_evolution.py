@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import sympy
 
 from reasoning_core.template import Config, Entry, Task
+from reasoning_core.utils.safe_parse import safe_parse_expr
 
 
 @dataclass
@@ -103,10 +104,9 @@ def _score_rational(answer, gold, symbols):
     if not isinstance(answer, str):
         return 0.0
     try:
-        atab = {str(s): s for s in symbols}
-        gtab = {str(s): s for s in symbols}
-        a = sympy.sympify(answer, locals=atab)
-        g = sympy.sympify(gold, locals=gtab)
+        names = {str(s): s for s in symbols}
+        a = safe_parse_expr(answer, names)
+        g = safe_parse_expr(gold, names)
     except Exception:
         return 0.0
     try:

@@ -1,3 +1,4 @@
+import ast
 import random
 from dataclasses import dataclass
 from typing import List, Tuple
@@ -339,11 +340,10 @@ class ParagraphReflowResync(Task):
     def score_answer(self, answer, entry):
         expected = sorted(entry.metadata['changed'])
         try:
-            parsed = eval(answer)
+            parsed = ast.literal_eval(answer)
+            if not isinstance(parsed, list):
+                return 0.0
+            parsed = sorted(int(x) for x in parsed)
         except Exception:
             return 0.0
-        if not isinstance(parsed, list):
-            return 0.0
-        parsed = [int(x) for x in parsed]
-        parsed = sorted(parsed)
         return 1.0 if parsed == expected else 0.0

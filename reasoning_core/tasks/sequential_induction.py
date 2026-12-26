@@ -11,6 +11,7 @@ import sympy as sp
 from gramforge import generate, init_grammar
 
 from reasoning_core.template import Config, Entry, Task, stochastic_rounding as sround
+from reasoning_core.utils.safe_parse import safe_parse_expr
 
 
 def Sequence_cfg(mode, recurrence_depth):
@@ -102,7 +103,7 @@ def _sympify_formula(formula):
     n = sp.Symbol("n", integer=True, nonnegative=True)
     U = sp.IndexedBase("U")
     text = re.sub(r"(?<=\d)(?=n\b|U\s*\[)", "*", str(formula))
-    return sp.sympify(text, locals={"n": n, "U": U})
+    return safe_parse_expr(text, {"n": n, "U": U})
 
 
 def formula_degree(expr):
@@ -703,8 +704,6 @@ class SequentialInduction(Task):
         degree = entry.metadata["degree of recursion"]
         try:
             text = str(answer).strip()
-            if re.search(r"\b(and|or|not|if|else|lambda)\b", text):
-                return 0.0  # Python evaluates "A or not A" to A before sympy sees it
             assignment = re.fullmatch(r"U\s*\[\s*n\s*\]\s*=\s*(.+)", text, re.DOTALL)
             predicted_poly = parse_formula(assignment.group(1) if assignment else text, degree)
             return float(predicted_poly == parse_formula(entry.answer, degree))

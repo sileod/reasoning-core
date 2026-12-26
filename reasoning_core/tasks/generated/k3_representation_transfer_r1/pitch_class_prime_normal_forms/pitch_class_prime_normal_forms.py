@@ -1,3 +1,4 @@
+import ast
 import random
 from dataclasses import dataclass
 
@@ -70,7 +71,7 @@ class PitchClassPrimeNormalForms(Task):
 
     def score_answer(self, answer, entry):
         try:
-            parsed = eval(answer.strip())
+            parsed = ast.literal_eval(answer.strip())
         except Exception:
             return 0.0
         if not isinstance(parsed, list):

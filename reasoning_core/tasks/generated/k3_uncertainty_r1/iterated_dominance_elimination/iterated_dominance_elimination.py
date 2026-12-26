@@ -1,3 +1,4 @@
+import ast
 import random
 from dataclasses import dataclass, field
 
@@ -139,7 +140,7 @@ class IteratedDominanceElimination(Task):
         canonical = ((tuple(m["surviving_rows"]),
                       tuple(m["surviving_cols"])))
         try:
-            parsed = eval(answer)
+            parsed = ast.literal_eval(answer)
             return 1.0 if parsed == canonical else 0.0
         except Exception:
             return 0.0

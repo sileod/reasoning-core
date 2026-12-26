@@ -15,6 +15,7 @@ from fractions import Fraction as F
 import sympy as sp
 
 from reasoning_core.template import Config, DevTask, Entry, stochastic_rounding as sround
+from reasoning_core.utils.safe_parse import safe_parse_expr
 
 TRIPLES = [(3, 4, 5), (5, 12, 13), (8, 15, 17), (7, 24, 25), (20, 21, 29)]
 NAMES = "ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -159,7 +160,7 @@ def _parse(text):
     if len(t) > 60:
         return None
     try:
-        return sp.sympify(t.replace("**pi", "*pi").lstrip("*"), locals={"pi": sp.pi})
+        return safe_parse_expr(t.replace("**pi", "*pi").lstrip("*"), {"pi": sp.pi})
     except Exception:
         return None
 

@@ -6,6 +6,7 @@ import sympy
 from sympy.parsing.sympy_parser import parse_expr, standard_transformations, implicit_multiplication_application
 
 from reasoning_core.template import Config, Entry, Task
+from reasoning_core.utils.safe_parse import safe_parse_expr
 
 TASK_META = {'parent_source_id': None,
  'idea': 'polynomial_expansion (draw 1 of 3)',
@@ -177,7 +178,7 @@ class PolynomialExpansion(Task):
 
 def _normalize(s):
     try:
-        e = parse_expr(str(s), transformations=_transformations)
+        e = safe_parse_expr(s, transformations=_transformations)
         p = sympy.Poly(sympy.expand(e), sympy.symbols("x y z w"))
     except Exception:
         return None
