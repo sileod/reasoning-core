@@ -688,6 +688,8 @@ class SequentialInduction(Task):
     def verify(self, y_pred, y_truth, initial_element=None):
         del initial_element
         try:
+            if not re.fullmatch(r"[0-9nU\[\]\s()+\-*]+", str(y_pred).strip()):
+                return False
             degree = formula_degree(y_truth)
             predicted_poly = parse_formula(y_pred, degree)
             truth_poly = parse_formula(y_truth, degree)
@@ -703,6 +705,8 @@ class SequentialInduction(Task):
         degree = entry.metadata["degree of recursion"]
         try:
             text = str(answer).strip()
+            if not re.fullmatch(r"(U\s*\[\s*n\s*\]\s*=\s*)?[0-9nU\[\]\s()+\-*]+", text):
+                return 0.0  # only n, U[...], digits and + - * ( ) reach sympify
             if re.search(r"\b(and|or|not|if|else|lambda)\b", text):
                 return 0.0  # Python evaluates "A or not A" to A before sympy sees it
             assignment = re.fullmatch(r"U\s*\[\s*n\s*\]\s*=\s*(.+)", text, re.DOTALL)
