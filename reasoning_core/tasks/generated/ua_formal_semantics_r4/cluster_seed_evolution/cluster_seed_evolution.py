@@ -1,4 +1,5 @@
 import random
+import re
 from dataclasses import dataclass
 
 import sympy
@@ -102,6 +103,12 @@ def _canonical(expr, symbols):
 def _score_rational(answer, gold, symbols):
     if not isinstance(answer, str):
         return 0.0
+    symbol_names = {str(s) for s in symbols}
+    if not re.fullmatch(r"[\w\s+*/(),.\-]+", answer):
+        return 0.0
+    for ident in re.findall(r"[A-Za-z_]\w*", answer):
+        if ident not in symbol_names:
+            return 0.0
     try:
         atab = {str(s): s for s in symbols}
         gtab = {str(s): s for s in symbols}
